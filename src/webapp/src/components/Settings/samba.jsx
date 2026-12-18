@@ -65,6 +65,8 @@ const SettingsSamba = () => {
     load();
   }, [t]);
 
+  const isTooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
+
   const openDialog = () => {
     setUsername(status.username || '');
     setPassword(status.enabled && status.password ? status.password : '');
@@ -174,7 +176,9 @@ const SettingsSamba = () => {
             type={showDialogPassword ? 'text' : 'password'}
             autoComplete="new-password"
             label={t('settings.samba.password-label')}
-            helperText={t('settings.samba.password-hint', { count: MIN_PASSWORD_LENGTH })}
+            error={isTooShort}
+            helperText={t(isTooShort ? 'settings.samba.password-too-short' : 'settings.samba.password-hint',
+              { count: MIN_PASSWORD_LENGTH })}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             slotProps={{

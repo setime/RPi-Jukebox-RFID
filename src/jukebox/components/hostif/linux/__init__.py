@@ -414,6 +414,51 @@ def set_hotspot(enabled, ssid=None, password=None):
 
 
 @plugin.register
+def get_wifi_networks():
+    """List the saved Wi-Fi networks (ssid, secured, hidden, priority, active, uuid)
+
+    Passwords are never returned. The hotspot is not part of this list.
+    """
+    return _apply_settings('wifi', 'list')
+
+
+@plugin.register
+def scan_wifi_networks():
+    """Scan for Wi-Fi networks in range: ssid, signal (percent) and secured, strongest first"""
+    return _apply_settings('wifi', 'scan')
+
+
+@plugin.register
+def add_wifi_network(ssid, password='', hidden=False):
+    """Save a Wi-Fi network (an empty password means an open network)
+
+    A network with the same name is updated. Saving does not switch the current connection;
+    use connect_wifi_network for that. Returns the saved networks.
+    """
+    if not isinstance(ssid, str) or not isinstance(password, str):
+        raise ValueError('A network name and a password are required')
+    if '\n' in ssid or '\n' in password or '\r' in ssid or '\r' in password:
+        raise ValueError('Network name and password must not contain line breaks')
+    return _apply_settings('wifi', 'add', stdin=f'{ssid}\n{password}\n{1 if hidden else 0}\n')
+
+
+@plugin.register
+def remove_wifi_network(uuid):
+    """Delete a saved Wi-Fi network by its uuid. Returns the remaining networks."""
+    if not isinstance(uuid, str):
+        raise ValueError('A network identifier is required')
+    return _apply_settings('wifi', 'remove', stdin=f'{uuid.strip()}\n')
+
+
+@plugin.register
+def connect_wifi_network(uuid):
+    """Switch to a saved Wi-Fi network. The connection drops briefly, so the Web App may have to be reopened."""
+    if not isinstance(uuid, str):
+        raise ValueError('A network identifier is required')
+    return _apply_settings('wifi', 'connect', stdin=f'{uuid.strip()}\n')
+
+
+@plugin.register
 def get_interface_status():
     """Whether the SPI, I2C and serial interfaces for RFID readers are enabled"""
     return _apply_settings('interface', 'status')

@@ -30,7 +30,8 @@ example_usage() {
 
 enable_hifiberry() {
     echo "Enabling HiFiBerry board..."
-    grep -qxF "^dtoverlay=$1" "$boot_config_path" || echo "dtoverlay=$1" | sudo tee -a "$boot_config_path" > /dev/null
+    # -F matches literally, so the pattern must not contain a regex anchor
+    grep -qxF "dtoverlay=$1" "$boot_config_path" || echo "dtoverlay=$1" | sudo tee -a "$boot_config_path" > /dev/null
     ./../options/onboard_sound.sh disable
 }
 

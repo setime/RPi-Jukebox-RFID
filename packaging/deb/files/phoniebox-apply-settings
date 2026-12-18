@@ -196,7 +196,9 @@ def hostname_set(name):
             out.append(line)
         if not replaced:
             out.append(f'127.0.1.1\t{name}')
-        HOSTS_FILE.write_text('\n'.join(out) + '\n')
+        text = '\n'.join(out) + '\n'
+        if text != HOSTS_FILE.read_text():
+            HOSTS_FILE.write_text(text)
     return {'hostname': name, 'previous': old}
 
 
@@ -373,6 +375,181 @@ def hotspot_disable():
     return hotspot_status()
 
 
+# Saved Wi-Fi networks as NetworkManager keyfile profiles. They are written
+# directly (like the hotspot) so passwords never appear in a process list.
+# Only ordinary client profiles are managed; the hotspot and other
+# access-point profiles are never listed or touched.
+WIFI_PREFIX = 'phoniebox-wifi-'
+WIFI_PSK_MIN = 8
+WIFI_PSK_MAX = 63
+
+
+def ssid_text(raw):
+    """The network name of a keyfile `ssid=` value (text or `72;105;` byte list)"""
+    raw = raw.strip()
+    if ';' in raw and re.fullmatch(r'(\d{1,3};)+\d{0,3}', raw):
+        values = [int(part) for part in raw.split(';') if part]
+        if all(value < 256 for value in values):
+            return bytes(values).decode('utf-8', errors='replace')
+    return raw.replace('\\\\', '\\')
+
+
+def wifi_profiles():
+    """Stored client Wi-Fi profiles as dicts (never including the password)"""
+    profiles = []
+    if not NM_DIR.is_dir():
+        return profiles
+    for path in sorted(NM_DIR.glob('*.nmconnection')):
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str
+        try:
+            parser.read_string(path.read_text())
+        except (OSError, configparser.Error):
+            continue
+        if parser.get('connection', 'type', fallback='') not in ('wifi', '802-11-wireless'):
+            continue
+        if parser.get('wifi', 'mode', fallback='infrastructure') != 'infrastructure':
+            continue
+        name = parser.get('connection', 'id', fallback=path.stem)
+        if name == HOTSPOT_NAME:
+            continue
+        key_mgmt = parser.get('wifi-security', 'key-mgmt', fallback='')
+        try:
+            priority = int(parser.get('connection', 'autoconnect-priority', fallback='0'))
+        except ValueError:
+            priority = 0
+        profiles.append({
+            'path': path,
+            'uuid': parser.get('connection', 'uuid', fallback=''),
+            'name': name,
+            'ssid': ssid_text(parser.get('wifi', 'ssid', fallback=name)),
+            'secured': bool(key_mgmt) and key_mgmt != 'none',
+            'hidden': parser.get('wifi', 'hidden', fallback='false') == 'true',
+            'priority': priority,
+        })
+    return profiles
+
+
+def wifi_list():
+    res = nmcli('-t', '-f', 'NAME', 'connection', 'show', '--active')
+    active = set(res.stdout.splitlines()) if res.returncode == 0 else set()
+    return [{'uuid': p['uuid'], 'ssid': p['ssid'], 'secured': p['secured'],
+             'hidden': p['hidden'], 'priority': p['priority'],
+             'active': p['name'] in active}
+            for p in wifi_profiles() if p['uuid']]
+
+
+def split_nmcli_fields(line):
+    """Split a `nmcli -t` line at unescaped colons"""
+    fields, current, chars = [], '', iter(line)
+    for char in chars:
+        if char == '\\':
+            current += next(chars, '')
+        elif char == ':':
+            fields.append(current)
+            current = ''
+        else:
+            current += char
+    fields.append(current)
+    return fields
+
+
+def wifi_scan():
+    """Visible networks, strongest first; one entry per network name"""
+    res = nmcli('-t', '-f', 'SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'auto')
+    if res.returncode != 0:
+        raise HelperError('Could not scan for Wi-Fi networks.')
+    known = {}
+    for line in res.stdout.splitlines():
+        fields = split_nmcli_fields(line)
+        if len(fields) < 3 or not fields[0]:
+            continue
+        ssid, signal, security = fields[0], fields[1], fields[2]
+        try:
+            signal = int(signal)
+        except ValueError:
+            signal = 0
+        entry = {'ssid': ssid, 'signal': signal, 'secured': security not in ('', '--')}
+        if ssid not in known or known[ssid]['signal'] < signal:
+            known[ssid] = entry
+    return sorted(known.values(), key=lambda entry: -entry['signal'])
+
+
+def validate_wifi(ssid, password):
+    if not ssid or len(ssid.encode('utf-8')) > 32:
+        raise HelperError('Network name must be 1-32 bytes long.')
+    if any(ord(char) < 32 or ord(char) == 127 for char in ssid):
+        raise HelperError('Network name contains invalid characters.')
+    if password == '':
+        return
+    if not WIFI_PSK_MIN <= len(password) <= WIFI_PSK_MAX:
+        raise HelperError(
+            f'Wi-Fi password must be {WIFI_PSK_MIN}-{WIFI_PSK_MAX} characters long.')
+    if any(not 32 <= ord(char) <= 126 for char in password):
+        raise HelperError('Wi-Fi password may only contain printable ASCII characters.')
+
+
+def wifi_add(ssid, password, hidden):
+    """Store a network, or update the stored one with the same name"""
+    validate_wifi(ssid, password)
+    existing = next((p for p in wifi_profiles() if p['ssid'] == ssid), None)
+    profile_id = existing['uuid'] if existing and existing['uuid'] else str(uuid.uuid4())
+    path = existing['path'] if existing else NM_DIR / f'{WIFI_PREFIX}{profile_id}.nmconnection'
+    # The name is written as a byte list so ';' and other characters stay literal.
+    ssid_bytes = ''.join(f'{byte};' for byte in ssid.encode('utf-8'))
+    content = (
+        '[connection]\n'
+        f'id={keyfile_value(ssid)}\n'
+        f'uuid={profile_id}\n'
+        'type=wifi\n'
+        'autoconnect=true\n'
+        '\n[wifi]\n'
+        'mode=infrastructure\n'
+        f'ssid={ssid_bytes}\n'
+        + ('hidden=true\n' if hidden else ''))
+    if password:
+        content += f'\n[wifi-security]\nkey-mgmt=wpa-psk\npsk={keyfile_value(password)}\n'
+    content += '\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
+    NM_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as handle:
+        handle.write(content)
+    os.replace(tmp, path)
+    path.chmod(0o600)
+    if nmcli('connection', 'reload').returncode != 0:
+        raise HelperError('NetworkManager could not load the network.')
+    return wifi_list()
+
+
+def wifi_find(profile_id):
+    try:
+        profile_id = str(uuid.UUID(profile_id.strip()))
+    except ValueError:
+        raise HelperError('Invalid network identifier.')
+    for profile in wifi_profiles():
+        if profile['uuid'] == profile_id:
+            return profile
+    raise HelperError('Unknown network.')
+
+
+def wifi_remove(profile_id):
+    profile = wifi_find(profile_id)
+    profile['path'].unlink()
+    nmcli('connection', 'reload')
+    return wifi_list()
+
+
+def wifi_connect(profile_id):
+    """Switch to a stored network. Detached, so the reply still gets through."""
+    profile = wifi_find(profile_id)
+    subprocess.Popen(
+        ['sh', '-c', 'sleep 2; exec "$0" connection up uuid "$1"', NMCLI, profile['uuid']],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True)
+    return {'connecting': profile['ssid']}
+
+
 def dispatch(argv, stdin):
     if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'status':
         return samba_status()
@@ -399,6 +576,19 @@ def dispatch(argv, stdin):
         # Network name and password come from stdin, one per line.
         ssid = stdin.readline().rstrip('\n')
         return hotspot_enable(ssid, stdin.readline().rstrip('\n'))
+    if argv == ['wifi', 'list']:
+        return wifi_list()
+    if argv == ['wifi', 'scan']:
+        return wifi_scan()
+    if argv == ['wifi', 'add']:
+        # Name, password (empty for an open network) and hidden flag, one per line.
+        ssid = stdin.readline().rstrip('\n')
+        password = stdin.readline().rstrip('\n')
+        return wifi_add(ssid, password, stdin.readline().strip() == '1')
+    if argv == ['wifi', 'remove']:
+        return wifi_remove(stdin.readline())
+    if argv == ['wifi', 'connect']:
+        return wifi_connect(stdin.readline())
     raise HelperError('Unknown action.')
 
 

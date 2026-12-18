@@ -361,7 +361,7 @@ def test_hotspot_enable_writes_a_private_fallback_profile(hotspot):
 
 def test_hotspot_reenable_keeps_the_profile_identity(hotspot):
     call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
-    first = next(l for l in hotspot['profile'].read_text().splitlines() if l.startswith('uuid='))
+    first = next(line for line in hotspot['profile'].read_text().splitlines() if line.startswith('uuid='))
 
     call(hotspot, 'hotspot', 'enable', stdin='Other\nsecret-pass2\n')
 
@@ -443,3 +443,169 @@ def test_sudoers_allows_exactly_the_hotspot_actions():
     text = SUDOERS.read_text()
     for action in ('hotspot status', 'hotspot enable', 'hotspot disable'):
         assert f'/usr/lib/phoniebox/apply-settings {action}' in text
+
+
+WIFI_SCAN = ('Home:80:WPA2\\n\\nHome:60:WPA2\\nCafe\\:Free:45:\\n'
+             'Office:70:WPA2 802.1X\\n:10:WPA2\\n')
+
+
+@pytest.fixture
+def wifi(hotspot):
+    nmcli = hotspot['tmp'] / 'bin' / 'nmcli'
+    nmcli.write_text('#!/bin/sh\n'
+                     'echo "nmcli $*" >> "$SHIM_LOG"\n'
+                     'case "$*" in\n'
+                     '  "-t -f DEVICE,TYPE device") printf "lo:loopback\\nwlan0:wifi\\n" ;;\n'
+                     '  "-t -f NAME connection show --active") printf "%s\\n" "$SHIM_ACTIVE" ;;\n'
+                     '  "-t -f SSID,SIGNAL,SECURITY device wifi list --rescan auto")'
+                     ' printf "$SHIM_SCAN" ;;\n'
+                     'esac\n')
+    hotspot['env']['SHIM_SCAN'] = WIFI_SCAN
+    hotspot['env']['SHIM_ACTIVE'] = 'Home'
+    return hotspot
+
+
+def wifi_files(sandbox):
+    return sorted((sandbox['tmp'] / 'nm').glob('phoniebox-wifi-*.nmconnection'))
+
+
+def test_wifi_add_writes_a_private_profile_and_never_leaks_the_password(wifi):
+    result, answer = call(wifi, 'wifi', 'add', stdin='Home\nsecret-pass1\n0\n')
+
+    assert result.returncode == 0, result.stdout
+    (profile,) = wifi_files(wifi)
+    assert stat.S_IMODE(profile.stat().st_mode) == 0o600
+    lines = profile.read_text().splitlines()
+    for line in ('id=Home', 'type=wifi', 'mode=infrastructure', 'key-mgmt=wpa-psk',
+                 'psk=secret-pass1', 'ssid=72;111;109;101;', 'autoconnect=true'):
+        assert line in lines
+    assert 'hidden=true' not in lines
+    (entry,) = answer['result']
+    assert entry['ssid'] == 'Home' and entry['secured'] and entry['active']
+    assert 'secret-pass1' not in result.stdout
+    assert not any('secret-pass1' in line.split('<<')[0] for line in calls(wifi))
+    assert 'nmcli connection reload' in calls(wifi)
+    assert not any(' connection up' in line for line in calls(wifi))
+
+
+def test_wifi_open_and_hidden_networks(wifi):
+    _, answer = call(wifi, 'wifi', 'add', stdin='Cafe;Free\n\n1\n')
+
+    (profile,) = wifi_files(wifi)
+    text = profile.read_text()
+    assert 'wifi-security' not in text and 'hidden=true' in text.splitlines()
+    (entry,) = answer['result']
+    assert entry['ssid'] == 'Cafe;Free'
+    assert entry['secured'] is False and entry['hidden'] is True
+
+
+def test_wifi_add_with_known_name_updates_the_profile(wifi):
+    call(wifi, 'wifi', 'add', stdin='Home\nsecret-pass1\n0\n')
+    first = wifi_files(wifi)[0]
+    _, answer = call(wifi, 'wifi', 'add', stdin='Home\nanother-pass2\n0\n')
+
+    assert wifi_files(wifi) == [first]
+    assert 'psk=another-pass2' in first.read_text().splitlines()
+    assert len(answer['result']) == 1
+
+
+def test_wifi_list_ignores_the_hotspot_and_other_connection_types(wifi):
+    call(wifi, 'hotspot', 'enable', stdin='Box\nlongenough1\n')
+    (wifi['tmp'] / 'nm' / 'wired.nmconnection').write_text(
+        '[connection]\nid=wired\nuuid=33333333-3333-3333-3333-333333333333\ntype=ethernet\n')
+    (wifi['tmp'] / 'nm' / 'preconfigured.nmconnection').write_text(
+        '[connection]\nid=preconfigured\nuuid=44444444-4444-4444-4444-444444444444\n'
+        'type=wifi\nautoconnect-priority=5\n[wifi]\nssid=Imager Net\n'
+        '[wifi-security]\nkey-mgmt=wpa-psk\npsk=hidden-secret\n')
+
+    _, answer = call(wifi, 'wifi', 'list')
+
+    assert answer['result'] == [{'uuid': '44444444-4444-4444-4444-444444444444',
+                                 'ssid': 'Imager Net', 'secured': True, 'hidden': False,
+                                 'priority': 5, 'active': False}]
+
+
+def test_wifi_remove_deletes_only_the_matching_wifi_profile(wifi):
+    _, added = call(wifi, 'wifi', 'add', stdin='Home\nsecret-pass1\n0\n')
+    call(wifi, 'hotspot', 'enable', stdin='Box\nlongenough1\n')
+    uuid_ = added['result'][0]['uuid']
+
+    result, answer = call(wifi, 'wifi', 'remove', stdin=f'{uuid_}\n')
+
+    assert result.returncode == 0 and answer['result'] == []
+    assert wifi_files(wifi) == []
+    assert wifi['profile'].exists()
+
+
+@pytest.mark.parametrize('action', ['remove', 'connect'])
+@pytest.mark.parametrize('identifier', ['../etc/passwd', '', 'not-a-uuid',
+                                        '55555555-5555-5555-5555-555555555555'])
+def test_wifi_remove_and_connect_reject_unknown_networks(wifi, action, identifier):
+    result, answer = call(wifi, 'wifi', action, stdin=f'{identifier}\n')
+
+    assert result.returncode == 2 and 'error' in answer
+    assert not any(' connection up' in line for line in calls(wifi))
+
+
+def test_wifi_connect_brings_the_stored_profile_up(wifi):
+    _, added = call(wifi, 'wifi', 'add', stdin='Home\nsecret-pass1\n0\n')
+    uuid_ = added['result'][0]['uuid']
+
+    result, answer = call(wifi, 'wifi', 'connect', stdin=f'{uuid_}\n')
+
+    assert result.returncode == 0 and answer['result'] == {'connecting': 'Home'}
+    import time
+    for _ in range(50):
+        if f'nmcli connection up uuid {uuid_}' in calls(wifi):
+            break
+        time.sleep(0.1)
+    assert f'nmcli connection up uuid {uuid_}' in calls(wifi)
+
+
+def test_wifi_scan_merges_duplicates_and_sorts_by_signal(wifi):
+    result, answer = call(wifi, 'wifi', 'scan')
+
+    assert result.returncode == 0, result.stdout
+    assert answer['result'] == [
+        {'ssid': 'Home', 'signal': 80, 'secured': True},
+        {'ssid': 'Office', 'signal': 70, 'secured': True},
+        {'ssid': 'Cafe:Free', 'signal': 45, 'secured': False},
+    ]
+
+
+@pytest.mark.parametrize('stdin', [
+    '\npass-word-1\n0\n',           # empty name
+    'x' * 33 + '\n\n0\n',           # name too long
+    'bad\tname\n\n0\n',             # control character
+    'Home\nshort\n0\n',             # password too short
+    'Home\n' + 'p' * 64 + '\n0\n',  # password too long
+    'Home\npässword-1\n0\n',        # non-ASCII password
+])
+def test_wifi_add_rejects_invalid_input(wifi, stdin):
+    result, answer = call(wifi, 'wifi', 'add', stdin=stdin)
+
+    assert result.returncode == 2 and 'error' in answer
+    assert wifi_files(wifi) == []
+
+
+def test_wifi_unknown_actions_are_rejected(wifi):
+    for args in (['wifi'], ['wifi', 'bogus'], ['wifi', 'list', 'x'], ['wifi', 'add', 'x']):
+        result, answer = call(wifi, *args)
+        assert result.returncode == 2 and answer == {'error': 'Unknown action.'}
+
+
+def test_sudoers_allows_exactly_the_wifi_actions():
+    text = SUDOERS.read_text()
+    for action in ('list', 'scan', 'add', 'remove', 'connect'):
+        assert f'/usr/lib/phoniebox/apply-settings wifi {action}' in text
+
+
+def test_hostname_set_does_not_rewrite_an_up_to_date_hosts_file(sandbox):
+    hosts = sandbox['tmp'] / 'hosts'
+    hosts.write_text('127.0.0.1\tlocalhost\n127.0.1.1\tnewname\n')
+    before = hosts.stat().st_mtime_ns
+
+    result, _ = call(sandbox, 'hostname', 'set', stdin='newname\n')
+
+    assert result.returncode == 0
+    assert hosts.stat().st_mtime_ns == before

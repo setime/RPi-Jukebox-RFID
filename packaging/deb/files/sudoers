@@ -6,6 +6,11 @@
     /usr/lib/phoniebox/apply-settings hotspot status, \
     /usr/lib/phoniebox/apply-settings hotspot enable, \
     /usr/lib/phoniebox/apply-settings hotspot disable, \
+    /usr/lib/phoniebox/apply-settings wifi list, \
+    /usr/lib/phoniebox/apply-settings wifi scan, \
+    /usr/lib/phoniebox/apply-settings wifi add, \
+    /usr/lib/phoniebox/apply-settings wifi remove, \
+    /usr/lib/phoniebox/apply-settings wifi connect, \
     /usr/lib/phoniebox/apply-settings hostname get, \
     /usr/lib/phoniebox/apply-settings hostname set, \
     /usr/lib/phoniebox/apply-settings interface status, \

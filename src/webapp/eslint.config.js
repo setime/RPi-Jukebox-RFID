@@ -26,6 +26,7 @@ export default [
       },
       globals: {
         ...globals.browser,
+        __BUILD_ID__: 'readonly',
         ...globals.node,
       },
     },

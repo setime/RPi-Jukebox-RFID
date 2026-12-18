@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   Alert,
+  AlertTitle,
   Box,
   Button,
   Dialog,
@@ -33,6 +34,9 @@ const EMPTY_FORM = {
 
 const formatTime = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleString() : null);
 
+// The socket layer rejects with plain strings; other failures are Error objects
+export const errorText = (error) => (typeof error === 'string' ? error : error?.message);
+
 // Backup name: phoniebox-<box>-<YYYYMMDDTHHMMSSZ>.tar.gz
 export const backupLabel = (backup) => {
   const match = /-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/.exec(backup.name);
@@ -52,7 +56,7 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
   const [backups, setBackups] = useState(null);
   const [selected, setSelected] = useState('');
   const [isBusy, setIsBusy] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // { title, message }
   const [info, setInfo] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isRestored, setIsRestored] = useState(false);
@@ -74,7 +78,7 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
   useEffect(() => {
     const load = async () => {
       const { result, error: requestError } = await request('getBackupStatus');
-      if (requestError) setError(requestError.message || t('settings.backup.error'));
+      if (requestError) setError({ title: t('settings.backup.load-failed'), message: errorText(requestError) });
       else applyStatus(result);
       setIsBusy(false);
     };
@@ -93,10 +97,10 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
     }
   };
 
-  const call = async (command, args) => {
+  const call = async (command, args, failure = 'settings.backup.error') => {
     const response = await request(command, args);
     if (response.error) {
-      setError(response.error.message || t('settings.backup.error'));
+      setError({ title: t(failure), message: errorText(response.error) || t('settings.backup.error-unknown') });
       return null;
     }
     return response;
@@ -113,7 +117,7 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
       enabled: values.enabled,
       interval_hours: values.interval_hours,
       keep: values.keep,
-    });
+    }, 'settings.backup.save-failed');
     if (!response) return false;
     applyStatus(response.result);
     setForm(current => ({ ...current, password: '' }));
@@ -122,7 +126,8 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
 
   const onConnect = () => run(async () => {
     if (!(await save())) return;
-    if (await call('testBackupConnection')) setInfo(t('settings.backup.connected'));
+    const tested = await call('testBackupConnection', undefined, 'settings.backup.connect-failed');
+    if (tested) setInfo(t('settings.backup.connected'));
   });
 
   const onToggleEnabled = (event) => run(async () => {
@@ -131,7 +136,7 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
   });
 
   const onBackupNow = () => run(async () => {
-    const response = await call('backupNow');
+    const response = await call('backupNow', undefined, 'settings.backup.backup-failed');
     if (!response) return;
     setInfo(t('settings.backup.backup-done'));
     const refreshed = await call('getBackupStatus');
@@ -141,7 +146,7 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
 
   const onLoadBackups = () => run(async () => {
     if (!(await save())) return;
-    const response = await call('listBackups');
+    const response = await call('listBackups', undefined, 'settings.backup.list-failed');
     if (!response) return;
     setBackups(response.result);
     setSelected(response.result[0]?.name || '');
@@ -149,7 +154,7 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
 
   const onRestore = () => run(async () => {
     setConfirmOpen(false);
-    if (!(await call('restoreBackup', { name: selected, restart: true }))) return;
+    if (!(await call('restoreBackup', { name: selected, restart: true }, 'settings.backup.restore-failed'))) return;
     setIsRestored(true);
     if (onRestored) onRestored();
   });
@@ -160,7 +165,12 @@ const BackupPanel = ({ showSchedule = true, onRestored }) => {
 
   return (
     <Box>
-      {error && <Alert severity="error" sx={{ marginBottom: 1 }}>{error}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ marginBottom: 1 }}>
+          <AlertTitle>{error.title}</AlertTitle>
+          {error.message}
+        </Alert>
+      )}
       {info && <Alert severity="success" sx={{ marginBottom: 1 }}>{info}</Alert>}
       {isRestored && <Alert severity="info" sx={{ marginBottom: 1 }}>{t('settings.backup.restored')}</Alert>}
 

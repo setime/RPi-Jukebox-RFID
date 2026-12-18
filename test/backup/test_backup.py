@@ -214,12 +214,33 @@ def test_retention_keeps_newest(backup, dav, monkeypatch):
 
 def test_wrong_password_reports_error_and_stores_it(backup, dav):
     backup.set_settings(url=dav, username='user', password='nope')
-    with pytest.raises(backup.BackupError, match='Authentication'):
+    with pytest.raises(backup.BackupError, match='Login failed'):
         backup.backup_now()
-    assert 'Authentication' in backup.get_status()['last_error']
+    assert 'Login failed' in backup.get_status()['last_error']
 
 
 def test_restore_rejects_path_names(backup, dav):
     configure(backup, dav)
     with pytest.raises(backup.BackupError):
         backup.restore('../../etc/passwd')
+
+
+def test_unresolvable_host_gives_a_readable_message(backup):
+    backup.set_settings(url='https://no-such-host.invalid/dav/', username='u', password='p')
+    with pytest.raises(backup.BackupError) as error:
+        backup.test_connection()
+    message = str(error.value)
+    assert 'no-such-host.invalid' in message and 'could not be resolved' in message
+    assert 'HTTPSConnectionPool' not in message
+
+
+def test_refused_connection_gives_a_readable_message(backup):
+    backup.set_settings(url='http://127.0.0.1:9/dav/', username='u', password='p')
+    with pytest.raises(backup.BackupError, match='refused the connection'):
+        backup.test_connection()
+
+
+def test_http_status_hints(backup):
+    webdav = importlib.import_module('components.backup.webdav')
+    assert 'storage space' in str(webdav.http_error('Upload failed', 507))
+    assert str(webdav.http_error('Upload failed', 418)) == 'Upload failed (HTTP 418)'

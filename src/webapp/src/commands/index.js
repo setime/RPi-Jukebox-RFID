@@ -341,6 +341,29 @@ const commands = {
     _package: 'host',
     plugin: 'complete_setup',
   },
+  getWifiNetworks: {
+    _package: 'host',
+    plugin: 'get_wifi_networks',
+  },
+  scanWifiNetworks: {
+    _package: 'host',
+    plugin: 'scan_wifi_networks',
+  },
+  addWifiNetwork: {
+    _package: 'host',
+    plugin: 'add_wifi_network',
+    argKeys: ['ssid', 'password', 'hidden'],
+  },
+  removeWifiNetwork: {
+    _package: 'host',
+    plugin: 'remove_wifi_network',
+    argKeys: ['uuid'],
+  },
+  connectWifiNetwork: {
+    _package: 'host',
+    plugin: 'connect_wifi_network',
+    argKeys: ['uuid'],
+  },
   getNetworkConfig: {
     _package: 'host',
     plugin: 'get_network_config',

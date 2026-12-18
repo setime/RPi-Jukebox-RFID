@@ -478,3 +478,28 @@ def test_hardware_groups_are_added_when_they_exist(setup):
     assert f'usermod -aG gpio {me}' in cmds
     assert f'usermod -aG dialout {me}' in cmds
     assert f'usermod -aG i2c {me}' not in cmds
+
+
+def test_setup_nginx_leaves_an_up_to_date_site_alone(setup):
+    setup.module.setup_nginx(setup.user)
+    setup.calls.clear()
+    before = setup.module.NGINX_SITE.stat().st_mtime_ns
+
+    setup.module.setup_nginx(setup.user)
+
+    assert setup.module.NGINX_SITE.stat().st_mtime_ns == before
+    assert not setup.module.NGINX_SITE.with_name(setup.module.NGINX_SITE.name + '.before-phoniebox-package').exists()
+    assert commands(setup) == ['nginx -t', 'systemctl enable nginx.service',
+                               'systemctl start nginx.service']
+
+
+def test_setup_nginx_backs_up_a_foreign_site_only_once(setup):
+    site = setup.module.NGINX_SITE
+    site.write_text('# foreign\n')
+    setup.module.setup_nginx(setup.user)
+    backup = site.with_name(site.name + '.before-phoniebox-package')
+    assert backup.read_text() == '# foreign\n'
+
+    site.write_text('# edited again\n')
+    setup.module.setup_nginx(setup.user)
+    assert backup.read_text() == '# foreign\n'

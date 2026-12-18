@@ -274,25 +274,31 @@ def render_nginx(ipv6=True):
 
 def setup_nginx(user):
     previous = NGINX_SITE.read_bytes() if NGINX_SITE.exists() else None
-    backup = NGINX_SITE.with_name(NGINX_SITE.name + '.before-phoniebox-package')
-    if previous is not None and not backup.exists() \
-            and previous != render_nginx(ipv6_available()).encode():
-        backup.write_bytes(previous)
-        log(f'Replacing the nginx default site (backup: {backup.name}).')
-    NGINX_SITE.write_text(render_nginx(ipv6_available()))
+    wanted = render_nginx(ipv6_available())
+    changed = previous != wanted.encode()
+    if changed:
+        backup = NGINX_SITE.with_name(NGINX_SITE.name + '.before-phoniebox-package')
+        if previous is not None and not backup.exists():
+            backup.write_bytes(previous)
+            log(f'Replacing the nginx default site (backup: {backup.name}).')
+        NGINX_SITE.write_text(wanted)
     try:
         run('nginx', '-t')
     except SetupError:
-        if previous is None:
-            NGINX_SITE.unlink()
-        else:
-            NGINX_SITE.write_bytes(previous)
+        if changed:
+            if previous is None:
+                NGINX_SITE.unlink()
+            else:
+                NGINX_SITE.write_bytes(previous)
         raise
     # nginx serves media from the user's home directory
     home = Path(user.pw_dir)
-    home.chmod(home.stat().st_mode | 0o001)
+    mode = home.stat().st_mode
+    if not mode & 0o001:
+        home.chmod(mode | 0o001)
     run('systemctl', 'enable', 'nginx.service')
-    run('systemctl', 'restart', 'nginx.service')
+    # An unchanged site needs no restart; just make sure the service runs.
+    run('systemctl', 'restart' if changed else 'start', 'nginx.service')
 
 
 def user_systemctl(user, *args):

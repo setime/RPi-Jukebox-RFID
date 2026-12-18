@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -29,9 +29,11 @@ const answer = (overrides = {}) => request.mockImplementation(async (command) =>
 test('connect saves settings and keeps the stored password when none is typed', async () => {
   answer();
   render(<BackupPanel />);
-  await userEvent.click(await screen.findByText('settings.backup.connect'));
+  const connect = await screen.findByText('settings.backup.connect');
+  await waitFor(() => expect(connect.closest('button')).toBeEnabled());
+  await userEvent.click(connect);
 
-  await waitFor(() => expect(request).toHaveBeenCalledWith('testBackupConnection'));
+  await waitFor(() => expect(request).toHaveBeenCalledWith('testBackupConnection', undefined));
   expect(request).toHaveBeenCalledWith('setBackupSettings', expect.objectContaining({
     url: 'https://cloud/dav/', username: 'me', password: null,
   }));
@@ -47,12 +49,14 @@ test('restore asks for confirmation, then restores the chosen backup', async () 
   const onRestored = vi.fn();
   render(<BackupPanel onRestored={onRestored} />);
 
-  await userEvent.click(await screen.findByText('settings.backup.show-backups'));
+  const show = await screen.findByText('settings.backup.show-backups');
+  await waitFor(() => expect(show.closest('button')).toBeEnabled());
+  await userEvent.click(show);
   await userEvent.click(await screen.findByText('settings.backup.restore'));
   expect(request).not.toHaveBeenCalledWith('restoreBackup', expect.anything());
 
-  await userEvent.click(await screen.findByRole('button', { name: 'settings.backup.restore', hidden: false }
-  ).catch(() => screen.getAllByText('settings.backup.restore').at(-1)));
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.click(within(dialog).getByText('settings.backup.restore'));
   await waitFor(() => expect(request).toHaveBeenCalledWith('restoreBackup', {
     name: 'phoniebox-Jukebox-20261218T100000Z.tar.gz', restart: true,
   }));
@@ -68,4 +72,14 @@ test('wizard mode hides the schedule', async () => {
 
 test('backupLabel falls back to the file name', () => {
   expect(backupLabel({ name: 'phoniebox-x.tar.gz' })).toBe('phoniebox-x.tar.gz');
+});
+
+test('shows the server error text when the request is rejected with a string', async () => {
+  answer({ testBackupConnection: { error: 'Cannot reach server: no DNS' } });
+  render(<BackupPanel />);
+  const connect = await screen.findByText('settings.backup.connect');
+  await waitFor(() => expect(connect.closest('button')).toBeEnabled());
+  await userEvent.click(connect);
+  expect(await screen.findByText('Cannot reach server: no DNS')).toBeInTheDocument();
+  expect(screen.getByText('settings.backup.connect-failed')).toBeInTheDocument();
 });

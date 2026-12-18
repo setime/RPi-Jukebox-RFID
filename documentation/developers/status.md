@@ -191,6 +191,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 
 - [x] Ad-hoc WLAN Hotspot
 - [x] IP address read-out
+- [x] Several saved WLANs: scan, add, remove and switch from the Web App (Settings → Network)
 
 ### Spotify
 
@@ -227,7 +228,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] Shutdown button
 - [ ] Settings configuration page
 - [ ] System information page
-  - [ ] Configure (one or multiple) WLANs
+  - [x] Configure (one or multiple) WLANs
   - [x] Enable/Disable Auto-Hotspot
 - [x] Commit-addressed CI Web App bundles
   - [x] No Node.js or local compilation required on runtime devices
@@ -239,7 +240,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] Query for settings vs. automatic version
 - [x] IPQoS in SSH config
 - [x] Separate static IP and IPv6 disable
-- [ ] For all system config file changes, check prior to modification if modification already exists
+- [x] For all system config file changes, check prior to modification if modification already exists
 
 ## Documentation
 

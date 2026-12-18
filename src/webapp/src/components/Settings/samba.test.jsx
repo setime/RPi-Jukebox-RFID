@@ -106,3 +106,15 @@ test('changing the login sends the new username and password', async () => {
     username: 'music',
   }));
 });
+
+test('a too short password shows a hint', async () => {
+  request.mockImplementation(() => status(false));
+  render(<SettingsSamba />);
+
+  await userEvent.click(await screen.findByRole('switch'));
+  expect(screen.getByText('settings.samba.password-hint')).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('settings.samba.password-label'), 'ab');
+  expect(screen.getByText('settings.samba.password-too-short')).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('settings.samba.password-label'), 'cdefgh');
+  expect(screen.getByText('settings.samba.password-hint')).toBeInTheDocument();
+});

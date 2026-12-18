@@ -20,6 +20,10 @@ const i18nReady = i18n
     debug: import.meta.env.DEV,
     // lng: 'en',
     fallbackLng: 'en',
+    backend: {
+      // The build id makes the URL new with every deployment (see vite.config.js)
+      loadPath: `/locales/{{lng}}/{{ns}}.json?v=${__BUILD_ID__}`,
+    },
     interpolation: {
       escapeValue: false, // not needed for react as it escapes by default
     },

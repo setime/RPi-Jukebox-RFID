@@ -2,7 +2,14 @@ import { expect, test } from '@playwright/test';
 
 const rpcResults = {
   get_app_settings: { show_covers: false },
-  get_autohotspot_status: 'inactive',
+  get_hotspot_status: {
+    active: false,
+    available: true,
+    configured: false,
+    enabled: false,
+    ip: '10.42.0.1',
+    ssid: '',
+  },
   get_disk_usage: { used: 8_000, total: 32_000 },
   get_folder_content: [
     {

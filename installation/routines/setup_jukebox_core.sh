@@ -44,8 +44,13 @@ _jukebox_core_check_zmq() {
 
 _jukebox_core_install_settings() {
   print_lc "  Register Jukebox settings"
-  cp -f "${INSTALLATION_PATH}/resources/default-settings/jukebox.default.yaml" "${SETTINGS_PATH}/jukebox.yaml"
-  cp -f "${INSTALLATION_PATH}/resources/default-settings/logger.default.yaml" "${SETTINGS_PATH}/logger.yaml"
+  mkdir -p "${SETTINGS_PATH}"
+  if [[ ! -e "${SETTINGS_PATH}/jukebox.yaml" ]]; then
+    cp "${INSTALLATION_PATH}/resources/default-settings/jukebox.default.yaml" "${SETTINGS_PATH}/jukebox.yaml"
+  fi
+  if [[ ! -e "${SETTINGS_PATH}/logger.yaml" ]]; then
+    cp "${INSTALLATION_PATH}/resources/default-settings/logger.default.yaml" "${SETTINGS_PATH}/logger.yaml"
+  fi
 }
 
 _jukebox_core_register_as_service() {

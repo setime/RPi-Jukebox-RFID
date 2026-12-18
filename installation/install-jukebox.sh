@@ -91,9 +91,14 @@ _check_existing_installation() {
         print_lc "
 ############## EXISTING INSTALLATION FOUND ##############
 Rerunning the installer over an existing installation is
-currently not supported (overwrites settings, etc).
-Please backup your 'shared' folder and manually changed
-files and run the installation on a fresh image."
+not supported. For an existing Version 3 installation,
+update its existing branch instead:
+
+  cd \"${INSTALLATION_PATH}\" &&
+  git pull --ff-only &&
+  bash installation/update-jukebox.sh
+
+Back up your 'shared' folder before updating."
         exit 1
     fi
 }

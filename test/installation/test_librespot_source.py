@@ -22,11 +22,12 @@ def _revision(contents, pattern):
     return match.group(1)
 
 
-def _run_install_function(home_path, cargo_status):
+def _run_install_function(home_path, cargo_status, cargo_version='1.85.0'):
     harness = r'''
 HOME_PATH="$1"
 SETUP_PATH="$2"
 CARGO_STATUS="$3"
+CARGO_VERSION="$4"
 INSTALLATION_PATH="$(dirname "$(dirname "$(dirname "${SETUP_PATH}")")")"
 
 print_lc() {
@@ -34,6 +35,10 @@ print_lc() {
 }
 
 cargo() {
+    if [[ "$1" == '--version' ]]; then
+        printf 'cargo %s\n' "${CARGO_VERSION}"
+        return 0
+    fi
     printf '%s\n%s\n' "${TMPDIR}" "${CARGO_HOME}" \
         > "${HOME_PATH}/cargo-paths"
     return "${CARGO_STATUS}"
@@ -62,6 +67,7 @@ _spotify_install_librespot_from_source
             str(home_path),
             str(SETUP),
             str(cargo_status),
+            cargo_version,
         ],
         check=False,
         capture_output=True,
@@ -285,8 +291,21 @@ _spotify_cleanup_build_dependencies
     assert commands.read_text().splitlines() == [
         'apt-mark manual libpulse0:arm64 libssl3t64:arm64',
         'apt-get -y purge cargo libssl-dev',
-        'apt-get -y autoremove --purge',
     ]
+
+
+def test_source_build_requires_cargo_185_or_newer(tmp_path):
+    result = _run_install_function(
+        tmp_path,
+        cargo_status=0,
+        cargo_version='1.84.1',
+    )
+
+    assert result.returncode == 42
+    assert 'requires Cargo 1.85 or newer' in (
+        (tmp_path / 'installer-error').read_text()
+    )
+    assert not (tmp_path / 'cargo-paths').exists()
 
 
 def test_source_build_is_only_used_when_explicitly_enabled(tmp_path):

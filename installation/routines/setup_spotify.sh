@@ -112,10 +112,19 @@ _spotify_try_download() {
 _spotify_download_archive() {
   local archive_path="$1"
   local archive_name="$2"
+  local package_url
   local source_url
   local upstream_url
   local git_user_normalized
   local git_upstream_user_normalized
+
+  if [[ -n "${LIBRESPOT_PACKAGE_BASE_URL:-}" ]]; then
+    package_url="${LIBRESPOT_PACKAGE_BASE_URL%/}/${archive_name}"
+    if _spotify_try_download \
+        "${package_url}" "${archive_path}" "${archive_name}"; then
+      return
+    fi
+  fi
 
   source_url="https://github.com/${GIT_USER}/${GIT_REPO_NAME}/releases/download/${LIBRESPOT_RELEASE_TAG}/${archive_name}"
   upstream_url="https://github.com/${GIT_UPSTREAM_USER}/${GIT_REPO_NAME}/releases/download/${LIBRESPOT_RELEASE_TAG}/${archive_name}"
@@ -233,12 +242,35 @@ _spotify_cleanup_build_dependencies() {
 
   sudo apt-get -y purge \
     "${LIBRESPOT_BUILD_DEPENDENCIES_TO_REMOVE[@]}" || return 1
-  sudo apt-get -y autoremove --purge || return 1
+}
+
+_spotify_cargo_supports_edition_2024() {
+  local cargo_version
+  cargo_version=$(cargo --version 2>/dev/null) || return 1
+  if [[ ! "${cargo_version}" =~ ^cargo[[:space:]]+([0-9]+)\.([0-9]+) ]]; then
+    return 1
+  fi
+
+  local major="${BASH_REMATCH[1]}"
+  local minor="${BASH_REMATCH[2]}"
+  (( major > 1 || (major == 1 && minor >= 85) ))
 }
 
 _spotify_install_librespot_from_source() {
   print_lc "  Build librespot ${LIBRESPOT_VERSION} (${LIBRESPOT_REVISION:0:8})"
   _spotify_install_build_dependencies
+
+  if ! _spotify_cargo_supports_edition_2024; then
+    local cargo_version
+    cargo_version=$(cargo --version 2>/dev/null || printf 'Cargo unavailable')
+    if ! _spotify_cleanup_build_dependencies; then
+      print_lc "  Warning: failed to remove librespot build dependencies."
+    fi
+    exit_on_error "Librespot requires Cargo 1.85 or newer; found ${cargo_version}.
+Use the checksum-verified prebuilt Librespot release instead of enabling a source build.
+If you maintain this repository, publish the librespot-builds assets with:
+https://github.com/${GIT_USER}/${GIT_REPO_NAME}/actions/workflows/build_librespot.yml"
+  fi
 
   local cargo_tmp_dir
   mkdir -p "${HOME_PATH}/.cache" \

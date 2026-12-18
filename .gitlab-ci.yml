@@ -1,0 +1,71 @@
+stages:
+  - build
+
+variables:
+  DOCKER_HOST: tcp://docker:2375
+  DOCKER_TLS_CERTDIR: ""
+  LIBRESPOT_BUILD_ID: 303026bb-phoniebox1
+
+build_and_publish_librespot_arm64:
+  stage: build
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+  script:
+    - |
+      apk add --no-cache bash coreutils curl file gzip tar
+      bash -euo pipefail <<'BASH'
+      docker info
+      docker run --privileged --rm tonistiigi/binfmt --install arm64
+      docker buildx create --driver docker-container --use
+      docker buildx inspect --bootstrap
+
+      mkdir -p build/output
+      docker buildx build \
+        --platform linux/arm64 \
+        --file docker/Dockerfile.librespot-build \
+        --target artifact \
+        --output type=local,dest=build/output \
+        .
+      file build/output/librespot | grep -E 'ELF 64-bit LSB.*ARM aarch64'
+
+      archive_name="librespot-${LIBRESPOT_BUILD_ID}-linux-arm64.tar.gz"
+      mkdir -p build/package build/dist
+      install -m 755 build/output/librespot build/package/librespot
+      install -m 644 build/output/LICENSE build/package/LICENSE
+      tar \
+        --sort=name \
+        --format=gnu \
+        --mtime='UTC 1970-01-01' \
+        --owner=0 \
+        --group=0 \
+        --numeric-owner \
+        -C build/package \
+        -cf - \
+        LICENSE librespot \
+        | gzip -n > "build/dist/${archive_name}"
+
+      actual_checksum="$(sha256sum "build/dist/${archive_name}" | awk '{ print $1 }')"
+      expected_checksum="$(
+        awk -v name="${archive_name}" '$2 == name { print $1; exit }' \
+          installation/librespot-checksums.sha256
+      )"
+      if [[ -z "${expected_checksum}" || "${actual_checksum}" != "${expected_checksum}" ]]; then
+        echo "Generated checksum does not match installation/librespot-checksums.sha256" >&2
+        echo "Expected: ${expected_checksum:-missing}" >&2
+        echo "Generated: ${actual_checksum}" >&2
+        exit 1
+      fi
+
+      package_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/librespot/${LIBRESPOT_BUILD_ID}/${archive_name}"
+      curl --fail --location \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "build/dist/${archive_name}" \
+        "${package_url}"
+      echo "Uploaded ${archive_name}"
+      echo "Set LIBRESPOT_PACKAGE_BASE_URL=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/librespot/${LIBRESPOT_BUILD_ID} when installing."
+      BASH

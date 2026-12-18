@@ -6,19 +6,36 @@
 
 ## Updating your Jukebox Version 3
 
-Currently there is no functionality to update an existing installation to the next release.
-This is planned for a future release ([#2304](https://github.com/MiczFlor/RPi-Jukebox-RFID/issues/2304))
+Run the updater from the existing installation to update it from its current
+tracked branch:
 
-To switch to the latest version
+```bash
+cd ~/RPi-Jukebox-RFID
+bash installation/update-jukebox.sh
+```
 
-- back up your './shared' folder and changed files
-- perform a new installation on a fresh image
-- restore your backed up files after the new installation was successful
-- check if new mandatory settings have been added
+If the existing checkout does not yet contain `installation/update-jukebox.sh`,
+first bring in the updater from the same tracked branch:
 
-    ``` bash
-    diff shared/settings/jukebox.yaml resources/default-settings/jukebox.default.yaml
-    ```
+```bash
+git pull --ff-only
+bash installation/update-jukebox.sh
+```
+
+The updater only fast-forwards the branch already checked out in this
+installation. It stops if the checkout has local changes or cannot be
+fast-forwarded. Commit or stash local source changes before retrying. Back up
+`shared` before updating, as a general precaution.
+
+It updates required system and Python packages, refreshes the Jukebox service,
+and updates the Web App when it is installed. Existing files in
+`shared/settings` are not overwritten. New settings are not automatically
+merged into existing configuration files; review the defaults and release
+notes after updating, then add any newly required settings as appropriate:
+
+```bash
+diff shared/settings/jukebox.yaml resources/default-settings/jukebox.default.yaml
+```
 
 ### Manually upgrade to the latest version (not recommended)
 

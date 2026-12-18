@@ -12,7 +12,9 @@ The user defaults to $SUDO_USER, then $PHONIEBOX_USER, then the account with
 uid 1000.
 """
 import os
+import platform
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,13 @@ NGINX_SITE = Path('/etc/nginx/sites-available/default')
 IPV6_DISABLE_FILE = Path('/proc/sys/net/ipv6/conf/all/disable_ipv6')
 UV_VERSION = '0.14.0'
 STATE_DIRECTORIES = ('audiofolders', 'logs', 'playlists', 'settings')
+DEVICE_TREE_MODEL = Path('/proc/device-tree/model')
+OS_RELEASE = Path('/etc/os-release')
+# Boards and Debian releases the package is built and tested for. All of them
+# run the same arm64 package; anything else only produces a warning.
+SUPPORTED_BOARD = re.compile(
+    r'Raspberry Pi (Zero 2|3|4|5|400|500|Compute Module [345])', re.IGNORECASE)
+SUPPORTED_CODENAMES = ('bookworm', 'trixie')
 USER_UNITS = ('mpd.socket', 'mpd.service', 'jukebox-daemon.service')
 
 
@@ -47,6 +56,45 @@ def run(*cmd, user=None, check=True, env=None):
     if check and result.returncode != 0:
         raise SetupError(f'{" ".join(cmd)} failed: {result.stderr.strip()}')
     return result
+
+
+def read_os_codename():
+    try:
+        for line in OS_RELEASE.read_text().splitlines():
+            if line.startswith('VERSION_CODENAME='):
+                return line.split('=', 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return ''
+
+
+def detect_platform():
+    """Board model, Debian codename and CPU architecture of this machine"""
+    try:
+        model = DEVICE_TREE_MODEL.read_text().strip('\0\n ')
+    except OSError:
+        model = ''
+    return {'model': model, 'codename': read_os_codename(),
+            'machine': platform.machine()}
+
+
+def platform_warnings(info):
+    """Human-readable reasons why this machine is not an officially supported
+    target. Never fatal: the package still installs and runs where it can."""
+    warnings = []
+    if info['machine'] not in ('aarch64', 'arm64'):
+        warnings.append(f'{info["machine"] or "unknown"} is not a 64-bit ARM system; '
+                        'Phoniebox needs 64-bit Raspberry Pi OS (arm64).')
+    if not info['model']:
+        warnings.append('No Raspberry Pi detected; GPIO and RFID hardware '
+                        'will not work.')
+    elif not SUPPORTED_BOARD.search(info['model']):
+        warnings.append(f'"{info["model"]}" is not a tested board '
+                        '(Zero 2 W, 3, 4, 5).')
+    if info['codename'] not in SUPPORTED_CODENAMES:
+        warnings.append(f'Debian "{info["codename"] or "unknown"}" is not tested '
+                        f'({", ".join(SUPPORTED_CODENAMES)}).')
+    return warnings
 
 
 def pick_user(argv, environ):
@@ -148,10 +196,41 @@ def render_mpd_conf(shared):
             .replace('%%JUKEBOX_PLAYLISTS_PATH%%', str(shared / 'playlists')))
 
 
+MPD_PATH_SETTINGS = {'music_directory': 'audiofolders',
+                     'playlist_directory': 'playlists'}
+
+
+def repoint_mpd_conf(conf, shared):
+    """Point an existing mpd.conf at the current media and playlist folders.
+
+    Only those two settings are touched; everything else the user configured
+    stays. Returns True if the file changed (a backup is kept next to it).
+    """
+    text = conf.read_text()
+    updated = text
+    for setting, folder in MPD_PATH_SETTINGS.items():
+        updated = re.sub(
+            rf'^(\s*{setting}\s+)"[^"\n]*"',
+            lambda m: f'{m.group(1)}"{shared / folder}"',
+            updated, count=1, flags=re.MULTILINE)
+    if updated == text:
+        return False
+    backup = conf.with_name(conf.name + '.before-phoniebox-package')
+    if not backup.exists():
+        backup.write_text(text)
+        shutil.copystat(conf, backup)
+    conf.write_text(updated)
+    return True
+
+
 def setup_mpd(user, shared):
     conf = Path(user.pw_dir) / '.config' / 'mpd' / 'mpd.conf'
     if conf.exists():
-        log('Keeping existing MPD configuration.')
+        if repoint_mpd_conf(conf, shared):
+            log('Keeping existing MPD configuration; updated the media paths '
+                '(backup: mpd.conf.before-phoniebox-package).')
+        else:
+            log('Keeping existing MPD configuration.')
     else:
         make_user_dir(conf.parent, user, Path(user.pw_dir))
         conf.write_text(render_mpd_conf(shared))
@@ -211,6 +290,12 @@ def wait_for_user_manager(user, timeout=30, sleep=time.sleep):
     return False
 
 
+def unit_diagnostics(user, unit):
+    """Last status lines of a unit, for the final report"""
+    out = user_systemctl(user, 'status', unit, '--no-pager', '--lines=8').stdout
+    return [line.rstrip() for line in out.splitlines() if line.strip()]
+
+
 def setup_services(user, sleep=time.sleep):
     """Enable and start the user services; return {unit: is_active}"""
     run('systemctl', '--global', 'enable', *USER_UNITS)
@@ -246,6 +331,11 @@ def main(argv=None, environ=None):
         log('No non-root user found; run "/usr/lib/phoniebox/setup-user USER" '
             'to finish the setup.')
         return 0
+    info = detect_platform()
+    log(f'Detected {info["model"] or "unknown board"} on Debian '
+        f'{info["codename"] or "unknown"} ({info["machine"]})')
+    for warning in platform_warnings(info):
+        log(f'WARNING: {warning}')
     log(f'Setting up Phoniebox for {user.pw_name}')
     shared = prepare_state(user)
     python = sync_python(user)
@@ -256,8 +346,15 @@ def main(argv=None, environ=None):
     status = setup_services(user)
     failed = [unit for unit, active in status.items() if not active]
     if failed:
-        log(f'WARNING: not running: {", ".join(failed)}. Check the log with:')
-        log('  journalctl --user -u jukebox-daemon -n 50')
+        log(f'WARNING: not running: {", ".join(failed)}')
+        for unit in failed:
+            for line in unit_diagnostics(user, unit):
+                log(f'  {line}')
+        # User units log to the system journal; there is no per-user journal
+        # on Raspberry Pi OS, so `journalctl --user` stays empty.
+        log('Full log:')
+        log('  sudo journalctl _SYSTEMD_USER_UNIT=jukebox-daemon.service '
+            '_SYSTEMD_USER_UNIT=mpd.service -n 80 --no-pager')
     urls = access_urls()
     log('Done. Open the Web App to finish the configuration:')
     for url in urls:

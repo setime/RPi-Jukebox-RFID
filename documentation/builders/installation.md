@@ -3,12 +3,14 @@
 ## Install Raspberry Pi OS Lite
 
 > [!IMPORTANT]
-> The currently supported target is Raspberry Pi Zero 2 W running 64-bit
-> Raspberry Pi OS Bookworm (`arm64`).
+> Supported targets: Raspberry Pi Zero 2 W, 3, 4 and 5 (including 400 and
+> Compute Modules) running **64-bit** Raspberry Pi OS (`arm64`) based on Debian
+> 12 **Bookworm** or Debian 13 **Trixie**. 32-bit systems are not supported.
+> Other boards and releases may work; the installer then prints a warning.
 
 Before installing Phoniebox, prepare the Raspberry Pi with the official
 [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Select Raspberry
-Pi OS Lite (64-bit, Bookworm), without a desktop environment.
+Pi OS Lite (64-bit, Bookworm or Trixie), without a desktop environment.
 
 1. Connect a Micro SD card to your computer.
 2. Start Raspberry Pi Imager and select your SD card.
@@ -17,7 +19,8 @@ Pi OS Lite (64-bit, Bookworm), without a desktop environment.
 
 ## Install or update Phoniebox
 
-Download the arm64 `.deb` package and `SHA256SUMS` from the same
+Download the arm64 `.deb` package (one file for all supported boards and
+Debian releases) and `SHA256SUMS` from the same
 [GitHub Release](https://github.com/setime/RPi-Jukebox-RFID/releases). Copy
 both files to the Pi in the same directory, then verify and install:
 

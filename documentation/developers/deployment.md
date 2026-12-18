@@ -1,8 +1,11 @@
 # Deployment Overview
 
 This page describes the current Version 3 deployment and the staged deployment
-work. The initial supported target is 64-bit Raspberry Pi OS Bookworm
-(`arm64`) on Raspberry Pi Zero 2 W.
+work. Supported targets are 64-bit Raspberry Pi OS (`arm64`) on Debian Bookworm
+and Trixie, on Raspberry Pi Zero 2 W, 3, 4 and 5. A single `.deb` serves all of
+them; `setup-user` logs the detected board and release and only warns about
+unsupported ones. `.github/workflows/test_deb_install_v3.yml` installs the
+package in clean Bookworm and Trixie arm64 containers.
 
 ## Current deployment
 
@@ -50,9 +53,9 @@ which call the whitelisted root helper `/usr/lib/phoniebox/apply-settings`
 (see below). The legacy branch-based installer and provisioner were removed.
 
 Runtime and per-reader optional Python dependencies are declared in
-`pyproject.toml` and pinned with hashes in `uv.lock`. The target currently
-uses Python 3.11 on arm64. APT still resolves versions from the configured
-Bookworm repositories; only problematic APT packages should be pinned.
+`pyproject.toml` and pinned with hashes in `uv.lock`. The targets use
+Python 3.11 (Bookworm) or 3.13 (Trixie) on arm64. APT still resolves versions
+from the configured Debian repositories; only problematic APT packages should be pinned.
 Hardware integrations are mostly plugins loaded inside the daemon, not
 independent systemd services. The daemon currently has hard systemd
 dependencies on MPD and PipeWire Pulse; Spotify is a separate optional service.
@@ -142,9 +145,10 @@ kiosk mode, RFID reader setup and boot/audio hardware options.
 
 ## Improvement priorities
 
-1. **Declare a narrow initial target.** Support Raspberry Pi OS
-   Bookworm on Raspberry Pi Zero 2 W (`arm64`). Expand the target only after it
-   has been tested.
+1. **Declare a narrow target.** Support 64-bit Raspberry Pi OS (`arm64`) on
+   Bookworm and Trixie for Raspberry Pi Zero 2 W, 3, 4 and 5. Hardware
+   validation exists for the Zero 2 W only; test the others before relying on
+   them.
 2. **Make settings migration safe (initial implementation).** Settings
    migration (`installation/migrate_settings.py`) is meant to merge missing default YAML keys without replacing
    user values and store a timestamped backup under

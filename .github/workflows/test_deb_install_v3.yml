@@ -1,0 +1,72 @@
+name: Test Debian package install
+
+on:
+  push:
+    paths:
+      - '.github/workflows/test_deb_install_v3.yml'
+      - 'packaging/**'
+      - 'packages-core.txt'
+      - 'resources/**'
+      - 'installation/migrate_settings.py'
+  pull_request:
+    branches:
+      - future3/develop
+      - future3/main
+    paths:
+      - '.github/workflows/test_deb_install_v3.yml'
+      - 'packaging/**'
+      - 'packages-core.txt'
+      - 'resources/**'
+      - 'installation/migrate_settings.py'
+
+concurrency:
+  group: ${{ github.ref }}-test-deb-install
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Web App
+        uses: ./.github/actions/build-webapp
+      - name: Build Debian package
+        run: bash packaging/deb/build.sh "${RUNNER_TEMP}/dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phoniebox-deb
+          path: ${{ runner.temp }}/dist/phoniebox_*.deb
+
+  install:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Supported Debian releases. Raspberry Pi 3, 4, 5 and Zero 2 W all use
+        # this same arm64 package.
+        suite: [bookworm, trixie]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: phoniebox-deb
+          path: dist
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Install the package in a clean ${{ matrix.suite }} arm64 container
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD/dist:/dist:ro" \
+            "debian:${{ matrix.suite }}" bash -euxc '
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y /dist/phoniebox_*.deb
+              test -x /usr/lib/phoniebox/apply-settings
+              test -x /usr/lib/phoniebox/setup-user
+              visudo -c -f /etc/sudoers.d/phoniebox
+              getent group phoniebox
+              test -f /opt/phoniebox/src/webapp/build/index.html
+              # No login user exists in the container: the helper must still run
+              # its read-only actions and report a clean refusal otherwise.
+              PHONIEBOX_HELPER_TEST=1 /usr/lib/phoniebox/apply-settings hostname get
+              apt-get install -y --reinstall /dist/phoniebox_*.deb
+            '

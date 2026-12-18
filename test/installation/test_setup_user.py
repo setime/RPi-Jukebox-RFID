@@ -35,7 +35,12 @@ def setup(tmp_path, monkeypatch):
 
     def fake_run(*cmd, user=None, check=True, env=None):
         calls.append({'cmd': cmd, 'user': user, 'env': env})
-        return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+        out = ''
+        if 'is-system-running' in cmd:
+            out = 'running'
+        elif 'is-active' in cmd:
+            out = 'active'
+        return types.SimpleNamespace(returncode=0, stdout=out, stderr='')
 
     monkeypatch.setattr(module, 'INSTALL_PATH', install)
     monkeypatch.setattr(module, 'NGINX_SITE', tmp_path / 'nginx-default')
@@ -115,14 +120,55 @@ def test_mpd_conf_points_at_user_media_and_playlists(setup):
     assert 'systemctl disable --now mpd.socket mpd.service' in commands(setup)
 
 
-def test_existing_mpd_conf_is_never_overwritten(setup):
+def test_existing_mpd_conf_keeps_user_settings_but_repoints_media_paths(setup):
+    shared = setup.module.prepare_state(setup.user)
     conf = setup.home / '.config' / 'mpd' / 'mpd.conf'
     conf.parent.mkdir(parents=True)
-    conf.write_text('# mine\n')
+    original = (
+        '# mine\n'
+        'music_directory "/home/pi/RPi-Jukebox-RFID/shared/audiofolders"\n'
+        'playlist_directory   "/home/pi/RPi-Jukebox-RFID/shared/playlists"\n'
+        'bind_to_address "any"\n'
+        '#music_directory "/commented/out"\n')
+    conf.write_text(original)
 
-    setup.module.setup_mpd(setup.user, setup.module.prepare_state(setup.user))
+    setup.module.setup_mpd(setup.user, shared)
 
-    assert conf.read_text() == '# mine\n'
+    text = conf.read_text()
+    assert f'music_directory "{shared / "audiofolders"}"' in text
+    assert f'playlist_directory   "{shared / "playlists"}"' in text
+    assert '# mine' in text and 'bind_to_address "any"' in text
+    assert '#music_directory "/commented/out"' in text
+    backup = conf.with_name('mpd.conf.before-phoniebox-package')
+    assert backup.read_text() == original
+
+
+def test_mpd_conf_with_correct_paths_is_left_untouched(setup):
+    shared = setup.module.prepare_state(setup.user)
+    conf = setup.home / '.config' / 'mpd' / 'mpd.conf'
+    conf.parent.mkdir(parents=True)
+    text = (f'music_directory "{shared / "audiofolders"}"\n'
+            f'playlist_directory "{shared / "playlists"}"\n')
+    conf.write_text(text)
+
+    setup.module.setup_mpd(setup.user, shared)
+
+    assert conf.read_text() == text
+    assert not conf.with_name('mpd.conf.before-phoniebox-package').exists()
+
+
+def test_mpd_backup_is_never_overwritten_by_later_runs(setup):
+    shared = setup.module.prepare_state(setup.user)
+    conf = setup.home / '.config' / 'mpd' / 'mpd.conf'
+    conf.parent.mkdir(parents=True)
+    conf.write_text('music_directory "/old/a"\n')
+    setup.module.setup_mpd(setup.user, shared)
+    conf.write_text('music_directory "/old/b"\n')
+
+    setup.module.setup_mpd(setup.user, shared)
+
+    backup = conf.with_name('mpd.conf.before-phoniebox-package')
+    assert backup.read_text() == 'music_directory "/old/a"\n'
 
 
 def test_nginx_config_uses_install_path_and_keeps_ipv6_when_available(setup):
@@ -243,13 +289,29 @@ def test_main_warns_when_a_service_is_not_running(setup, capsys):
     setup.module.pick_user = lambda argv, environ: setup.user
     setup.module.setup_services = lambda user: {
         'mpd.socket': True, 'jukebox-daemon.service': False}
+    setup.module.unit_diagnostics = lambda user, unit: [
+        f'Active: failed ({unit})', 'Main process exited, code=exited, status=1']
     setup.module.access_urls = lambda: []
 
     setup.module.main([], {})
 
     out = capsys.readouterr().out
     assert 'not running: jukebox-daemon.service' in out
-    assert 'journalctl --user -u jukebox-daemon' in out
+    assert 'Active: failed (jukebox-daemon.service)' in out
+    assert 'status=1' in out
+    # The user has no per-user journal; the hint must use the system journal.
+    assert 'sudo journalctl _SYSTEMD_USER_UNIT=jukebox-daemon.service' in out
+    assert 'journalctl --user' not in out
+
+
+def test_unit_diagnostics_returns_the_trimmed_status_lines(setup):
+    setup.module.run = lambda *cmd, **kw: types.SimpleNamespace(
+        returncode=3, stderr='',
+        stdout='● jukebox-daemon.service\n\n   Active: failed\n   Process: 1 (code=exited)\n')
+
+    assert setup.module.unit_diagnostics(setup.user, 'jukebox-daemon.service') == [
+        '● jukebox-daemon.service', 'Active: failed'.rjust(len('   Active: failed')),
+        '   Process: 1 (code=exited)']
 
 
 def test_settings_migration_runs_as_user_with_backup_dir(setup):
@@ -328,3 +390,63 @@ def test_main_marks_existing_install_before_migrating(setup):
     setup.module.main([], {})
 
     assert seen['marked'] is True
+
+
+@pytest.mark.parametrize('model', [
+    'Raspberry Pi Zero 2 W Rev 1.0',
+    'Raspberry Pi 3 Model B Plus Rev 1.3',
+    'Raspberry Pi 4 Model B Rev 1.5',
+    'Raspberry Pi 5 Model B Rev 1.0',
+    'Raspberry Pi 400 Rev 1.0',
+    'Raspberry Pi Compute Module 4 Rev 1.1',
+])
+@pytest.mark.parametrize('codename', ['bookworm', 'trixie'])
+def test_supported_boards_and_releases_give_no_warnings(setup, model, codename):
+    info = {'model': model, 'codename': codename, 'machine': 'aarch64'}
+    assert setup.module.platform_warnings(info) == []
+
+
+def test_unsupported_platforms_only_warn(setup):
+    warn = setup.module.platform_warnings
+    assert any('64-bit' in w for w in warn(
+        {'model': 'Raspberry Pi 4 Model B', 'codename': 'bookworm', 'machine': 'armv7l'}))
+    assert any('No Raspberry Pi' in w for w in warn(
+        {'model': '', 'codename': 'trixie', 'machine': 'x86_64'}))
+    assert any('not a tested board' in w for w in warn(
+        {'model': 'Raspberry Pi 2 Model B', 'codename': 'bookworm', 'machine': 'aarch64'}))
+    assert any('bullseye' in w for w in warn(
+        {'model': 'Raspberry Pi 4 Model B', 'codename': 'bullseye', 'machine': 'aarch64'}))
+
+
+def test_platform_is_read_from_device_tree_and_os_release(setup):
+    model = setup.tmp / 'model'
+    model.write_bytes(b'Raspberry Pi 5 Model B Rev 1.0\0')
+    os_release = setup.tmp / 'os-release'
+    os_release.write_text('NAME="Debian GNU/Linux"\nVERSION_CODENAME=trixie\n')
+    setup.module.DEVICE_TREE_MODEL = model
+    setup.module.OS_RELEASE = os_release
+
+    info = setup.module.detect_platform()
+
+    assert info['model'] == 'Raspberry Pi 5 Model B Rev 1.0'
+    assert info['codename'] == 'trixie'
+
+
+def test_missing_platform_files_are_tolerated(setup):
+    setup.module.DEVICE_TREE_MODEL = setup.tmp / 'missing-model'
+    setup.module.OS_RELEASE = setup.tmp / 'missing-os-release'
+    info = setup.module.detect_platform()
+    assert info['model'] == '' and info['codename'] == ''
+
+
+def test_main_logs_the_platform_and_warns_without_failing(setup, capsys):
+    setup.module.pick_user = lambda argv, environ: setup.user
+    setup.module.access_urls = lambda: []
+    setup.module.detect_platform = lambda: {
+        'model': 'Raspberry Pi 2 Model B', 'codename': 'bullseye', 'machine': 'armv7l'}
+
+    assert setup.module.main([], {}) == 0
+
+    out = capsys.readouterr().out
+    assert 'Detected Raspberry Pi 2 Model B on Debian bullseye (armv7l)' in out
+    assert out.count('WARNING:') >= 3

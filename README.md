@@ -17,8 +17,8 @@ The documentation can be found [here](./documentation/README.md)
 
 ## Install and update
 
-The currently supported target is Raspberry Pi Zero 2 W running 64-bit
-Raspberry Pi OS Bookworm. Install or update using the Debian package described
+Supported targets are Raspberry Pi Zero 2 W, 3, 4 and 5 running 64-bit
+Raspberry Pi OS (Debian Bookworm or Trixie). Install or update using the Debian package described
 in the [installation guide](documentation/builders/installation.md). Tagged
 packages are published as assets on
 [GitHub Releases](https://github.com/setime/RPi-Jukebox-RFID/releases) when

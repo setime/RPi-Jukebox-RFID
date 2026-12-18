@@ -13,6 +13,12 @@ import { useTheme } from '@mui/material/styles';
 import PubSubContext from '../../context/pubsub/context';
 import request from '../../utils/request';
 
+// The backend may not be reachable yet when the page loads (e.g. the daemon is
+// still starting). Keep asking instead of leaving the slider at 0 and locked.
+export const VOLUME_RETRY_MS = 2000;
+export const VOLUME_MAX_ATTEMPTS = 30;
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+
 const Volume = () => {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -52,18 +58,30 @@ const Volume = () => {
   }, [isChangingVolume, volume, mute]);
 
   useEffect(() => {
-    const fetchVolume = async () =>  {
-      const { result } = await request('getVolume');
-      setVolume(result);
-    }
+    let cancelled = false;
+    let retryTimer;
 
-    const fetchMaxVolume = async () =>  {
-      const { result } = await request('getMaxVolume');
-      setMaxVolume(result);
-    }
+    const load = async (attempt = 0) => {
+      const [{ result: currentVolume }, { result: currentMax }] = await Promise.all([
+        request('getVolume'),
+        request('getMaxVolume'),
+      ]);
+      if (cancelled) return;
 
-    fetchVolume();
-    fetchMaxVolume();
+      if (isNumber(currentVolume)) setVolume(currentVolume);
+      if (isNumber(currentMax)) setMaxVolume(currentMax);
+
+      const complete = isNumber(currentVolume) && isNumber(currentMax);
+      if (!complete && attempt + 1 < VOLUME_MAX_ATTEMPTS) {
+        retryTimer = setTimeout(() => load(attempt + 1), VOLUME_RETRY_MS);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+      clearTimeout(retryTimer);
+    };
   }, []);
 
   const labelIcon = () => (

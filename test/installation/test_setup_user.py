@@ -258,8 +258,13 @@ def test_services_are_enabled_globally_with_linger_and_started(setup):
     assert ('systemctl --global enable mpd.socket mpd.service '
             'jukebox-daemon.service') in cmds
     assert f'loginctl enable-linger {setup.user.pw_name}' in cmds
-    assert any(c.endswith('--user restart mpd.socket jukebox-daemon.service')
-               for c in cmds)
+    user_cmds = [c.split('--user ', 1)[1] for c in cmds if '--user ' in c]
+    ordered = [c for c in user_cmds if c.split()[0] in ('stop', 'start')]
+    assert ordered == [
+        'stop jukebox-daemon.service mpd.service mpd.socket',
+        'start mpd.socket',
+        'start jukebox-daemon.service',
+    ]
     assert status == {'mpd.socket': True, 'jukebox-daemon.service': True}
 
 
@@ -272,7 +277,7 @@ def test_setup_waits_for_the_user_manager_before_starting(setup):
     assert len(sleeps) == 2
     cmds = commands(setup)
     last_wait = max(i for i, c in enumerate(cmds) if 'is-system-running' in c)
-    restart = next(i for i, c in enumerate(cmds) if ' restart ' in c)
+    restart = next(i for i, c in enumerate(cmds) if ' start mpd.socket' in c)
     assert last_wait < restart
 
 
@@ -282,7 +287,7 @@ def test_setup_gives_up_cleanly_when_the_user_manager_never_starts(setup):
     status = setup.module.setup_services(setup.user, sleep=lambda s: None)
 
     assert status == {}
-    assert not any(' restart ' in c for c in commands(setup))
+    assert not any(' start ' in c or ' stop ' in c for c in commands(setup))
 
 
 def test_main_warns_when_a_service_is_not_running(setup, capsys):
@@ -450,3 +455,9 @@ def test_main_logs_the_platform_and_warns_without_failing(setup, capsys):
     out = capsys.readouterr().out
     assert 'Detected Raspberry Pi 2 Model B on Debian bullseye (armv7l)' in out
     assert out.count('WARNING:') >= 3
+
+
+def test_nginx_config_makes_browsers_revalidate_translations(setup):
+    text = setup.module.render_nginx(ipv6=True)
+    block = text.split('location /locales/', 1)[1].split('}', 1)[0]
+    assert 'Cache-Control "no-cache"' in block

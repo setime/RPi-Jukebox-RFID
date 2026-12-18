@@ -322,7 +322,8 @@
       "applied": "Saved. The connection is restarting. If the IP address changed, reopen the web app at the new address.",
       "failed": "Could not apply network settings",
       "invalid": "Please enter valid IPv4 addresses.",
-      "current": "Current address: {{ip}} ({{interface}})"
+      "current": "Current address: {{ip}} ({{interface}})",
+      "static-details": "Show or hide the static IP details"
     },
     "samba": {
       "title": "Samba file share",

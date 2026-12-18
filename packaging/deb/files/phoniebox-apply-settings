@@ -140,6 +140,49 @@ def hostname_set(name):
     return {'hostname': name, 'previous': old}
 
 
+# Hardware interfaces RFID readers need. raspi-config uses inverted logic:
+# its "get_*" commands print 0 when the interface is enabled.
+RASPI_CONFIG = os.environ.get('PHONIEBOX_RASPI_CONFIG', 'raspi-config')
+INTERFACES = {
+    'spi': {'get': 'get_spi', 'enable': [('do_spi', '0')]},
+    'i2c': {'get': 'get_i2c', 'enable': [('do_i2c', '0')]},
+    # Hardware UART on, login console off
+    'serial': {'get': 'get_serial_hw',
+               'enable': [('do_serial_cons', '1'), ('do_serial_hw', '0')]},
+}
+
+
+def raspi_config(*args):
+    try:
+        return run(RASPI_CONFIG, 'nonint', *args)
+    except FileNotFoundError:
+        raise HelperError('raspi-config is not available on this system.')
+
+
+def interface_status():
+    result = {}
+    for name, spec in INTERFACES.items():
+        try:
+            res = raspi_config(spec['get'])
+            result[name] = {'available': True,
+                            'enabled': res.stdout.strip() == '0'}
+        except HelperError:
+            result[name] = {'available': False, 'enabled': False}
+    return result
+
+
+def interface_enable(name):
+    spec = INTERFACES.get(name)
+    if spec is None:
+        raise HelperError('Unknown interface.')
+    for args in spec['enable']:
+        if raspi_config(*args).returncode != 0:
+            raise HelperError(f'Could not enable {name}.')
+    status = interface_status()[name]
+    # Kernel drivers and device nodes only appear after a reboot.
+    return {**status, 'reboot_required': True}
+
+
 def dispatch(argv, stdin):
     if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'status':
         return samba_status()
@@ -152,6 +195,10 @@ def dispatch(argv, stdin):
         return hostname_get()
     if argv == ['hostname', 'set']:
         return hostname_set(stdin.readline().rstrip('\n'))
+    if argv == ['interface', 'status']:
+        return interface_status()
+    if len(argv) == 3 and argv[:2] == ['interface', 'enable']:
+        return interface_enable(argv[2])
     raise HelperError('Unknown action.')
 
 

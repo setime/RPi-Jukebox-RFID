@@ -305,7 +305,13 @@ def setup_services(user, sleep=time.sleep):
             'at the next boot.')
         return {}
     user_systemctl(user, 'daemon-reload')
-    user_systemctl(user, 'restart', 'mpd.socket', 'jukebox-daemon.service')
+    # The daemon requires mpd.service, which is socket-activated. Restarting
+    # the socket together with the daemon races and can leave the socket
+    # stopped, so stop everything first and start it in dependency order.
+    user_systemctl(user, 'stop', 'jukebox-daemon.service', 'mpd.service',
+                   'mpd.socket')
+    user_systemctl(user, 'start', 'mpd.socket')
+    user_systemctl(user, 'start', 'jukebox-daemon.service')
     return {unit: user_systemctl(user, 'is-active', unit).stdout.strip() == 'active'
             for unit in ('mpd.socket', 'jukebox-daemon.service')}
 

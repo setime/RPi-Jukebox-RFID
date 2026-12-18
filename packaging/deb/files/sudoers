@@ -4,4 +4,8 @@
     /usr/lib/phoniebox/apply-settings samba enable, \
     /usr/lib/phoniebox/apply-settings samba disable, \
     /usr/lib/phoniebox/apply-settings hostname get, \
-    /usr/lib/phoniebox/apply-settings hostname set
+    /usr/lib/phoniebox/apply-settings hostname set, \
+    /usr/lib/phoniebox/apply-settings interface status, \
+    /usr/lib/phoniebox/apply-settings interface enable spi, \
+    /usr/lib/phoniebox/apply-settings interface enable i2c, \
+    /usr/lib/phoniebox/apply-settings interface enable serial

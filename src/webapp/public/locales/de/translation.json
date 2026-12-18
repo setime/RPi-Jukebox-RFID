@@ -322,7 +322,8 @@
       "applied": "Gespeichert. Die Verbindung wird neu gestartet. Falls sich die IP-Adresse geändert hat, die Web-App unter der neuen Adresse öffnen.",
       "failed": "Netzwerkeinstellungen konnten nicht übernommen werden",
       "invalid": "Bitte gültige IPv4-Adressen eingeben.",
-      "current": "Aktuelle Adresse: {{ip}} ({{interface}})"
+      "current": "Aktuelle Adresse: {{ip}} ({{interface}})",
+      "static-details": "Details zur statischen IP ein- oder ausblenden"
     },
     "samba": {
       "title": "Samba-Dateifreigabe",

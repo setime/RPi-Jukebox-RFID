@@ -458,6 +458,20 @@ def set_samba(enabled, password=None):
 
 
 @plugin.register
+def get_interface_status():
+    """Whether the SPI, I2C and serial interfaces for RFID readers are enabled"""
+    return _apply_settings('interface', 'status')
+
+
+@plugin.register
+def enable_interface(name):
+    """Enable the SPI, I2C or serial interface; takes effect after a reboot"""
+    if name not in ('spi', 'i2c', 'serial'):
+        raise ValueError('Unknown interface')
+    return _apply_settings('interface', 'enable', name)
+
+
+@plugin.register
 def get_hostname():
     """Get the device's host name"""
     return _apply_settings('hostname', 'get')['hostname']

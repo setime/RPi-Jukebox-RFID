@@ -27,6 +27,13 @@ server {
 		try_files $uri $uri/ =404;
 	}
 
+	# Translations are not content-hashed: make browsers revalidate them so a
+	# package upgrade never leaves users with stale or missing UI texts.
+	location /locales/ {
+		add_header Cache-Control "no-cache" always;
+		try_files $uri =404;
+	}
+
 	location = /api/v1/library/files {
 		client_max_body_size 1g;
 		client_body_timeout 1h;

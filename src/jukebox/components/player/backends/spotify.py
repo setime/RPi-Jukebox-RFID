@@ -1,6 +1,7 @@
 """Spotify playback backend controlled through the official Web API."""
 
 import logging
+import subprocess
 import threading
 import time
 
@@ -12,6 +13,30 @@ from ..spotify import SpotifyCatalog, SpotifyError, _first_image
 
 logger = logging.getLogger('jb.player.spotify')
 TRANSFER_RETRY_DELAY = 0.5
+# librespot can fall off Spotify's device list after a network change or a
+# dealer reconnect while its service keeps running. Restarting it registers the
+# device again without anyone having to select it from a phone first.
+LIBRESPOT_SERVICE = 'librespot.service'
+DEVICE_RECOVERY_WAIT = 20.0
+DEVICE_RECOVERY_POLL = 1.0
+DEVICE_RECOVERY_COOLDOWN = 60.0
+
+
+def restart_librespot():
+    """Restart the librespot user service; returns True if systemd accepted it"""
+    try:
+        result = subprocess.run(
+            ['systemctl', '--user', 'restart', LIBRESPOT_SERVICE],
+            capture_output=True, text=True, check=False, timeout=30,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        logger.warning('Could not restart %s: %s', LIBRESPOT_SERVICE, error)
+        return False
+    if result.returncode != 0:
+        logger.warning('Could not restart %s: %s', LIBRESPOT_SERVICE,
+                       result.stderr.strip())
+    return result.returncode == 0
 
 
 class SpotifyPlayer:
@@ -24,6 +49,7 @@ class SpotifyPlayer:
         self.device_name = service.device_name
         self._active = False
         self._device_id = None
+        self._last_recovery = None
         self._status = self._empty_status()
         self._lock = threading.RLock()
         self._status_timer = multitimer.GenericEndlessTimerClass(
@@ -243,12 +269,44 @@ class SpotifyPlayer:
                 json_body=body,
             )
 
-    def _ensure_device(self):
+    def _find_device(self):
         devices = self.api.get('/me/player/devices').get('devices', [])
-        matching = next(
+        return next(
             (device for device in devices if device.get('name') == self.device_name),
             None,
         )
+
+    def _recover_device(self):
+        """Restart librespot and wait for it to show up in the device list
+
+        Returns the device, or None if it did not reappear. Attempts are rate
+        limited so a really broken setup is not restarted over and over.
+        """
+        now = time.monotonic()
+        with self._lock:
+            if (self._last_recovery is not None
+                    and now - self._last_recovery < DEVICE_RECOVERY_COOLDOWN):
+                return None
+            self._last_recovery = now
+        logger.warning(
+            "Spotify Connect device '%s' is missing; restarting %s",
+            self.device_name, LIBRESPOT_SERVICE,
+        )
+        if not restart_librespot():
+            return None
+        deadline = time.monotonic() + DEVICE_RECOVERY_WAIT
+        while time.monotonic() < deadline:
+            time.sleep(DEVICE_RECOVERY_POLL)
+            device = self._find_device()
+            if device is not None:
+                logger.info("Spotify Connect device '%s' is back", self.device_name)
+                return device
+        return None
+
+    def _ensure_device(self):
+        matching = self._find_device()
+        if matching is None:
+            matching = self._recover_device()
         if matching is None:
             raise SpotifyError(
                 f"Spotify Connect device '{self.device_name}' is not available. "

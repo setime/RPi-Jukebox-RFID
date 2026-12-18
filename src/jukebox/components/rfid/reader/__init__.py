@@ -2,6 +2,11 @@ import logging
 import threading
 import time
 import importlib
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
 from typing import Callable
 from enum import Enum
 
@@ -10,6 +15,7 @@ import jukebox.cfghandler
 import jukebox.utils as utils
 import jukebox.publishing as publishing
 from components.rfid.cardutils import (decode_card_command)
+from components.rfid import reader_settings
 
 from jukebox.callingback import CallbackHandler
 
@@ -235,6 +241,96 @@ class ReaderRunner(threading.Thread):
                     self._timer_thread.trigger.clear()
 
         self._logger.debug("Stop listening!")
+
+
+# ---------------------------------------------------------------------------
+# Reader settings for the Web App
+# ---------------------------------------------------------------------------
+# The reader threads are created once at start-up, so every change only takes
+# effect after the Jukebox service restarts.
+_FIRST_READER_KEY = 'read_00'
+_DEPENDENCY_INSTALL_TIMEOUT_SEC = 600
+
+
+def _dependency_installed(spec):
+    module = spec.get('python_module')
+    if module is None:
+        return True
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _project_dir():
+    # <project>/src/jukebox/components/rfid/reader/__init__.py
+    return Path(__file__).resolve().parents[5]
+
+
+def _first_reader_key():
+    readers = cfg_rfid.getn('rfid', 'readers', default=None) or {}
+    return next(iter(readers), _FIRST_READER_KEY)
+
+
+@plugs.register
+def get_reader_settings():
+    """The configured readers, the reader types the Web App can configure and
+    whether their Python dependencies are installed"""
+    types = reader_settings.reader_types()
+    for spec in types.values():
+        spec['installed'] = _dependency_installed(spec)
+    readers = cfg_rfid.getn('rfid', 'readers', default=None) or {}
+    return {'readers': reader_settings.describe_readers(readers), 'types': types}
+
+
+@plugs.register
+def set_reader(module, config=None):
+    """Configure the (first) RFID reader; module 'none' removes it
+
+    Other readers and all settings the Web App does not manage are kept. The
+    Jukebox service has to be restarted for the change to take effect.
+    """
+    try:
+        if module == reader_settings.NO_READER:
+            entry = None
+        else:
+            previous = cfg_rfid.getn('rfid', 'readers', _first_reader_key(), default=None)
+            entry = reader_settings.build_reader_entry(module, config, previous)
+    except reader_settings.ReaderSettingsError as err:
+        raise ValueError(str(err))
+    with cfg_rfid:
+        readers = cfg_rfid.setndefault('rfid', 'readers', value={})
+        key = _first_reader_key()
+        if entry is None:
+            readers.pop(key, None)
+        else:
+            readers[key] = entry
+        cfg_rfid.save(only_if_changed=True)
+    log.info(f"Reader configuration changed: {module}")
+    return {'restart_required': True}
+
+
+@plugs.register
+def install_reader_dependencies(module):
+    """Install the Python packages a reader type needs into the Jukebox environment"""
+    spec = reader_settings.READER_TYPES.get(module)
+    if spec is None:
+        raise ValueError('Unknown reader type')
+    extra = spec.get('extra')
+    if extra is None or _dependency_installed(spec):
+        return {'installed': True}
+    uv = Path(sys.executable).with_name('uv')
+    project = _project_dir()
+    ret = subprocess.run([str(uv), 'sync', '--locked', '--no-dev', '--inexact', '--extra', extra,
+                          '--python', sys.executable],
+                         cwd=project, capture_output=True, text=True, check=False,
+                         timeout=_DEPENDENCY_INSTALL_TIMEOUT_SEC,
+                         env={**os.environ, 'UV_PROJECT_ENVIRONMENT': str(Path(sys.prefix))})
+    if ret.returncode != 0:
+        log.error(f"Installing reader dependencies failed: {ret.stderr.strip()}")
+        raise RuntimeError('Could not install the reader software. Check the network connection.')
+    importlib.invalidate_caches()
+    return {'installed': _dependency_installed(spec), 'restart_required': True}
 
 
 @plugs.finalize

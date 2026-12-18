@@ -3,16 +3,21 @@ import { useTranslation } from 'react-i18next';
 
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
   CardHeader,
+  Collapse,
   Divider,
   FormControlLabel,
   FormGroup,
   Grid,
+  IconButton,
   TextField,
 } from '@mui/material';
+
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 
 import { SwitchWithLoader } from '../general';
 
@@ -30,6 +35,8 @@ const SettingsNetwork = () => {
   const [config, setConfig] = useState(undefined);
   const [form, setForm] = useState({ static: false, ip: '', prefix: 24, gateway: '', dns: '', ipv6: true });
   const [message, setMessage] = useState(undefined);
+  // The address fields sit behind the "static IP" row; the triangle reveals them.
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -102,18 +109,88 @@ const SettingsNetwork = () => {
           <Grid container spacing={2} sx={{ flexDirection: 'column' }}>
             <Grid>
               <FormGroup>
-                <FormControlLabel
-                  sx={switchLabelSx}
-                  control={
-                    <SwitchWithLoader
-                      isLoading={isLoading || isApplying}
-                      checked={form.static}
-                      onChange={(e) => setForm({ ...form, static: e.target.checked })}
-                    />
-                  }
-                  label={t('settings.network.static-ip')}
-                  labelPlacement="start"
-                />
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  <IconButton
+                    size="small"
+                    edge="start"
+                    aria-label={t('settings.network.static-details')}
+                    aria-expanded={isExpanded}
+                    onClick={() => setIsExpanded(!isExpanded)}
+                    sx={{
+                      // Points right when collapsed, down when expanded
+                      transform: isExpanded ? 'none' : 'rotate(-90deg)',
+                      transition: 'transform 0.2s',
+                    }}
+                  >
+                    <ArrowDropDownIcon />
+                  </IconButton>
+                  <FormControlLabel
+                    sx={{ ...switchLabelSx, flexGrow: 1 }}
+                    control={
+                      <SwitchWithLoader
+                        isLoading={isLoading || isApplying}
+                        checked={form.static}
+                        onChange={(e) => {
+                          setForm({ ...form, static: e.target.checked });
+                          if (e.target.checked) setIsExpanded(true);
+                        }}
+                      />
+                    }
+                    label={t('settings.network.static-ip')}
+                    labelPlacement="start"
+                  />
+                </Box>
+                  <Collapse in={isExpanded}>
+                    <Grid container spacing={2} sx={{ flexDirection: 'column', paddingTop: 1, paddingBottom: 1, paddingLeft: 4 }}>
+                      <Grid>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          disabled={!form.static}
+                          label={t('settings.network.ip')}
+                          value={form.ip}
+                          onChange={update('ip')}
+                          error={form.static && form.ip !== '' && !isIpv4(form.ip)}
+                          slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                        />
+                      </Grid>
+                      <Grid>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          disabled={!form.static}
+                          type="number"
+                          label={t('settings.network.prefix')}
+                          value={form.prefix}
+                          onChange={update('prefix')}
+                          error={form.static && !(prefix >= 1 && prefix <= 30)}
+                          slotProps={{ htmlInput: { min: 1, max: 30 } }}
+                        />
+                      </Grid>
+                      <Grid>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          disabled={!form.static}
+                          label={t('settings.network.gateway')}
+                          value={form.gateway}
+                          onChange={update('gateway')}
+                          error={form.static && form.gateway !== '' && !isIpv4(form.gateway)}
+                        />
+                      </Grid>
+                      <Grid>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          disabled={!form.static}
+                          label={t('settings.network.dns')}
+                          value={form.dns}
+                          onChange={update('dns')}
+                          error={form.static && !dnsList.every(isIpv4)}
+                        />
+                      </Grid>
+                    </Grid>
+                  </Collapse>
                 <FormControlLabel
                   sx={switchLabelSx}
                   control={
@@ -128,53 +205,6 @@ const SettingsNetwork = () => {
                 />
               </FormGroup>
             </Grid>
-            {form.static && (
-              <>
-                <Grid>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label={t('settings.network.ip')}
-                    value={form.ip}
-                    onChange={update('ip')}
-                    error={form.ip !== '' && !isIpv4(form.ip)}
-                    slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                  />
-                </Grid>
-                <Grid>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    type="number"
-                    label={t('settings.network.prefix')}
-                    value={form.prefix}
-                    onChange={update('prefix')}
-                    error={!(prefix >= 1 && prefix <= 30)}
-                    slotProps={{ htmlInput: { min: 1, max: 30 } }}
-                  />
-                </Grid>
-                <Grid>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label={t('settings.network.gateway')}
-                    value={form.gateway}
-                    onChange={update('gateway')}
-                    error={form.gateway !== '' && !isIpv4(form.gateway)}
-                  />
-                </Grid>
-                <Grid>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label={t('settings.network.dns')}
-                    value={form.dns}
-                    onChange={update('dns')}
-                    error={!dnsList.every(isIpv4)}
-                  />
-                </Grid>
-              </>
-            )}
             {message && (
               <Grid><Alert severity={message.severity}>{message.text}</Alert></Grid>
             )}

@@ -21,5 +21,10 @@ else
   echo "ERROR: No virtual environment found in $PWD/.venv"; exit 1
 fi
 
+# lgpio (used by gpiozero and pirc522) creates its notification pipes in the
+# working directory unless LG_WD is set. The install directory is read-only for
+# the service user, so use a writable runtime directory instead.
+export LG_WD="${LG_WD:-${XDG_RUNTIME_DIR:-/tmp}}"
+
 cd src/jukebox || { echo "Could not change directory"; exit 1; }
 python run_jukebox.py $@

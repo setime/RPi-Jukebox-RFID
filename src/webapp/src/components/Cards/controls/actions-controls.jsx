@@ -40,7 +40,7 @@ const ActionsControls = ({
       return console.error(error);
     }
 
-    navigate('../');
+    navigate('/cards');
   };
 
   const handleDeleteCard = async () => {

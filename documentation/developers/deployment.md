@@ -10,27 +10,28 @@ work. The initial supported target is 64-bit Raspberry Pi OS Bookworm
 
 ```mermaid
 flowchart TD
-    Operator["Operator runs install-jukebox.sh on a Pi"]
-    Installer["Interactive Bash installer"]
-    Source["GitHub branch tarball converted to a tracking checkout"]
+    Operator["Operator downloads .deb and SHA256SUMS"]
+    Verify["Verify package checksum"]
+    Package["Install versioned arm64 .deb"]
+    Provisioner["Interactive package provisioner"]
     Preflight["Bookworm, architecture, and Zero 2 W preflight"]
     Apt["APT resolves current repository versions"]
-    Python["Virtual environment installs requirements.txt"]
-    Services["Installer configures systemd and host services"]
-    WebBundle["Exact-commit Web App bundle"]
+    Python["Virtual environment syncs hashed Python lock with uv"]
+    Services["Provisioner configures systemd and host services"]
+    WebBundle["Pre-built Web App included in package"]
     SpotifyBundle["Architecture-specific Librespot bundle, checksum verified"]
     State[("shared/: settings, cards, media, and runtime state")]
 
-    Operator --> Installer
-    Installer --> Source
-    Source --> Preflight
+    Operator --> Verify
+    Verify --> Package
+    Package --> Provisioner
+    Provisioner --> Preflight
     Preflight --> Apt
-    Installer --> Apt
-    Installer --> Python
-    Installer --> Services
-    Installer --> WebBundle
-    Installer --> SpotifyBundle
-    Installer --> State
+    Provisioner --> Python
+    Provisioner --> Services
+    Package --> WebBundle
+    Provisioner --> SpotifyBundle
+    Provisioner --> State
 
     Browser["Browser"] --> Nginx["nginx: static Web App and API proxy"]
     Nginx --> Daemon["jukebox-daemon user service"]
@@ -42,22 +43,20 @@ flowchart TD
     Daemon -. "Wants when Spotify is configured" .-> Spotify
 ```
 
-The install and update entry points are
-[install-jukebox.sh](../../installation/install-jukebox.sh) and
-[update-jukebox.sh](../../installation/update-jukebox.sh). The update script
-fast-forwards the existing branch, refreshes core dependencies, preserves
-existing settings, merges newly added defaults with a backup when needed, and
-downloads a Web App bundle matching the checked-out commit. Both install and
-update entry points reject unsupported operating systems, architectures, and
-boards before changing host packages or services. CI explicitly skips hardware
-preflight.
+The package release workflow builds on version tags and publishes the `.deb`
+and checksum to GitHub Releases. The package installs application code under
+`/opt/phoniebox`; the interactive provisioner performs the target preflight,
+installs host and Python dependencies, configures optional features, and
+preserves user state outside the package. Existing branch-based installations
+should migrate by installing the package and running the provisioner; it
+reuses their `shared` directory.
 
 Python runtime requirements are installed from the uv-generated, SHA-256
 hashed Python 3.11 arm64 lock. APT still resolves versions from the configured
-Bookworm repositories; only problematic APT packages should be pinned. Hardware
-integrations are mostly plugins loaded inside the daemon, not independent
-systemd services. The daemon currently has hard systemd dependencies on MPD and
-PipeWire Pulse; Spotify is a separate optional service.
+Bookworm repositories; only problematic APT packages should be pinned.
+Hardware integrations are mostly plugins loaded inside the daemon, not
+independent systemd services. The daemon currently has hard systemd
+dependencies on MPD and PipeWire Pulse; Spotify is a separate optional service.
 
 Regenerate the Python lock with uv 0.14.0 using
 `ci/installation/check_python_lock.sh`; the CI workflow checks that the committed
@@ -65,8 +64,8 @@ lock still matches `requirements.txt`.
 
 ## Debian package releases
 
-Tagged releases publish an arm64 `.deb` and `SHA256SUMS` as GitHub Release
-assets at
+When a matching `v*` version tag is pushed, the workflow builds and publishes
+an arm64 `.deb` and `SHA256SUMS` as GitHub Release assets at
 [github.com/setime/RPi-Jukebox-RFID/releases](https://github.com/setime/RPi-Jukebox-RFID/releases).
 GitHub Releases is the initial download location; it does not require
 maintaining a separate APT repository. Users download the matching package,

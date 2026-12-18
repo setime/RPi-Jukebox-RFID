@@ -108,6 +108,8 @@ if [[ -f "${nginx_config}" ]] \
   ENABLE_WEBAPP_PROD_DOWNLOAD=true
   run_with_log_frame _jukebox_webapp_download "Update Web App" \
     || exit_on_error "Could not update the Web App bundle."
+  _jukebox_webapp_disable_ipv6_listener_if_unavailable "${nginx_config}"
+  sudo nginx -t || exit_on_error "Invalid nginx configuration."
   sudo systemctl restart nginx.service \
     || exit_on_error "Could not restart nginx.service."
 fi

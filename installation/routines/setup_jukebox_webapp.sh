@@ -77,11 +77,29 @@ _jukebox_webapp_register_as_system_service_with_nginx() {
   sudo mv -f "${WEBAPP_NGINX_SITE_DEFAULT_CONF}" "${WEBAPP_NGINX_SITE_DEFAULT_CONF}.orig"
   sudo cp -f "${INSTALLATION_PATH}/resources/default-settings/nginx.default" "${WEBAPP_NGINX_SITE_DEFAULT_CONF}"
   sudo sed -i "s|%%INSTALLATION_PATH%%|${INSTALLATION_PATH}|g" "${WEBAPP_NGINX_SITE_DEFAULT_CONF}"
+  _jukebox_webapp_disable_ipv6_listener_if_unavailable
 
   # make sure nginx can access the home directory of the user
   sudo chmod o+x "${HOME_PATH}"
 
+  sudo nginx -t || exit_on_error "Invalid nginx configuration."
   sudo systemctl restart nginx.service
+}
+
+_jukebox_webapp_disable_ipv6_listener_if_unavailable() {
+  local config_file="${1:-${WEBAPP_NGINX_SITE_DEFAULT_CONF}}"
+  local ipv6_disable_file="${2:-/proc/sys/net/ipv6/conf/all/disable_ipv6}"
+
+  if [[ -e "${ipv6_disable_file}" ]] \
+      && [[ "$(<"${ipv6_disable_file}")" != "1" ]]; then
+    return
+  fi
+
+  log "  IPv6 is unavailable; configure nginx to listen on IPv4 only"
+  sudo sed -i -E \
+    '/^[[:space:]]*listen[[:space:]]+\[::\]:80([[:space:]]|;)/d' \
+    "${config_file}" \
+    || exit_on_error "Could not remove nginx's unavailable IPv6 listener."
 }
 
 _jukebox_webapp_check() {

@@ -11,7 +11,7 @@ import jukebox.publishing
 import jukebox.publishing.server
 import jukebox.publishing.subscriber
 
-from .mqtt_command_alias import legacy_mqtt_cmd, mqtt_cmd
+from .mqtt_command_alias import mqtt_cmd
 from .mqtt_const import Mqtt_Attributes, topics_to_send
 from .utils import (
     get_args,
@@ -27,7 +27,6 @@ cfg = jukebox.cfghandler.get_handler("jukebox")
 
 base_topic = cfg.setndefault("mqtt", "base_topic", value="phoniebox-dev")
 mqtt_enabled = cfg.setndefault('mqtt', 'enable', value=False) is True
-legacy_support_enabled = cfg.setndefault("mqtt", "enable_legacy", value=True)
 
 
 class MQTT(threading.Thread):
@@ -42,9 +41,6 @@ class MQTT(threading.Thread):
         super().__init__(name="MqttClient")
         if mqtt_enabled:
             self._mqtt_client = client
-            if legacy_support_enabled:
-                logger.info("Supporting legacy MQTT commands.")
-                self._available_cmds = {**mqtt_cmd, **legacy_mqtt_cmd}
 
             self.daemon = True
             self._keep_running = True
@@ -156,9 +152,6 @@ class MQTT(threading.Thread):
     def _send_volume(self, payload: Any):
         """Map volume data."""
         logger.debug(f"Sending volume update with payload: {payload}")
-        if legacy_support_enabled:
-            self._send_throttled(Mqtt_Attributes.VOLUME.value, payload.get("volume"))
-            self._send_throttled(Mqtt_Attributes.MUTE.value, bool(payload.get("mute")))
         self._send_throttled("status/player/volume", payload.get("volume"))
         self._send_throttled("status/player/mute", bool(payload.get("mute")))
 

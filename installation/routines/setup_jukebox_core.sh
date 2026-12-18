@@ -14,33 +14,32 @@ _jukebox_core_install_python_requirements() {
   fi
   source "$VIRTUAL_ENV/bin/activate"
 
-  # Older installations put a draft-enabled PyZMQ inside the venv. Inspect
-  # package metadata instead of importing zmq so a broken native extension can
-  # still be removed and Debian's python3-zmq package takes precedence.
+  # Bootstrap uv before syncing the project, which includes uv as a pinned
+  # tool dependency so future syncs keep the executable available.
+  "${VIRTUAL_ENV}/bin/python" -m pip install --no-deps "uv==0.14.0"
+
   local pyzmq_path
-  pyzmq_path=$(python -c \
+  pyzmq_path=$("${VIRTUAL_ENV}/bin/python" -c \
     'from importlib.metadata import distribution; print(distribution("pyzmq").locate_file(""))' \
     2>/dev/null || true)
   if [[ "${pyzmq_path}" == "${VIRTUAL_ENV}/"* ]]; then
-    python -m pip uninstall -y pyzmq
+    "${VIRTUAL_ENV}/bin/uv" pip uninstall \
+      --python "${VIRTUAL_ENV}/bin/python" pyzmq
   fi
 
-  # Bootstrap uv in the project environment; runtime dependencies themselves
-  # are installed only from the architecture-specific hashed lock.
-  pip install --upgrade pip setuptools wheel
-  pip install --no-deps -r "${INSTALLATION_PATH}/requirements-uv.txt"
-
-  "${VIRTUAL_ENV}/bin/uv" pip sync \
+  # Keep reader-specific extras installed across core updates.
+  "${VIRTUAL_ENV}/bin/uv" sync \
+    --project "${INSTALLATION_PATH}" \
+    --locked \
+    --no-dev \
+    --inexact \
     --python "${VIRTUAL_ENV}/bin/python" \
-    --no-binary lgpio \
-    --require-hashes \
-    -r "${INSTALLATION_PATH}/requirements.lock.txt" \
-    || exit_on_error "Could not synchronize the locked Python requirements."
+    || exit_on_error "Could not synchronize the locked Python project."
 
-  # Remove excluded libs, if installed - see https://github.com/MiczFlor/RPi-Jukebox-RFID/pull/2470
+  # Remove the obsolete GPIO package, if installed.
   "${VIRTUAL_ENV}/bin/uv" pip uninstall \
     --python "${VIRTUAL_ENV}/bin/python" \
-    -r "${INSTALLATION_PATH}/requirements-excluded.txt"
+    RPi.GPIO
 }
 
 _jukebox_core_check_zmq() {
@@ -79,11 +78,9 @@ _jukebox_core_check() {
 
     verify_dirs_exists "${VIRTUAL_ENV}"
 
-    local pip_modules=$(get_args_from_file "${INSTALLATION_PATH}/requirements.txt")
-    verify_pip_modules pyzmq $pip_modules
-
-    local pip_modules_excluded=$(get_args_from_file "${INSTALLATION_PATH}/requirements-excluded.txt")
-    verify_pip_modules_not $pip_modules_excluded
+    "${VIRTUAL_ENV}/bin/uv" pip check --python "${VIRTUAL_ENV}/bin/python" \
+      || exit_on_error "ERROR: Python dependencies are inconsistent."
+    verify_pip_modules_not RPi.GPIO
 
     _jukebox_core_check_zmq
 

@@ -308,6 +308,22 @@
         "failed": "Herunterfahren fehlgeschlagen"
       }
     },
+    "network": {
+      "title": "Netzwerk",
+      "not-supported": "Die Netzwerkkonfiguration benötigt NetworkManager und eine aktive Verbindung.",
+      "static-ip": "Statische IP-Adresse",
+      "ipv6": "IPv6",
+      "ip": "IP-Adresse",
+      "prefix": "Präfixlänge",
+      "gateway": "Gateway",
+      "dns": "DNS-Server (kommagetrennt, Standard: Gateway)",
+      "apply": "Übernehmen",
+      "applying": "Wird übernommen ...",
+      "applied": "Gespeichert. Die Verbindung wird neu gestartet. Falls sich die IP-Adresse geändert hat, die Web-App unter der neuen Adresse öffnen.",
+      "failed": "Netzwerkeinstellungen konnten nicht übernommen werden",
+      "invalid": "Bitte gültige IPv4-Adressen eingeben.",
+      "current": "Aktuelle Adresse: {{ip}} ({{interface}})"
+    },
     "autohotspot": {
       "title": "Auto Hotspot",
       "not-installed": "Diese Funktion ist nicht installiert",

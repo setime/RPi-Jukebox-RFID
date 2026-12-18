@@ -492,7 +492,8 @@ verify_pip_modules() {
         exit_on_error "ERROR: at least one parameter value is missing!"
     fi
 
-    local pip_list_installed=$(pip list 2>/dev/null)
+    local pip_list_installed=$("${VIRTUAL_ENV}/bin/uv" pip list \
+        --python "${VIRTUAL_ENV}/bin/python" 2>/dev/null)
     for module in ${modules}
     do
         if [[ ! $(echo "${pip_list_installed}" | grep -i "^${module} ") ]]; then
@@ -511,7 +512,8 @@ verify_pip_modules_not() {
         exit_on_error "ERROR: at least one parameter value is missing!"
     fi
 
-    local pip_list_installed=$(pip list 2>/dev/null)
+    local pip_list_installed=$("${VIRTUAL_ENV}/bin/uv" pip list \
+        --python "${VIRTUAL_ENV}/bin/python" 2>/dev/null)
     for module in ${modules}
     do
         if [[ $(echo "${pip_list_installed}" | grep -i "^${module} ") ]]; then

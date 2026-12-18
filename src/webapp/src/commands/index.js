@@ -262,6 +262,14 @@ const commands = {
     _package: 'host',
     plugin: 'stop_autohotspot',
   },
+  getNetworkConfig: {
+    _package: 'host',
+    plugin: 'get_network_config',
+  },
+  setNetworkConfig: {
+    _package: 'host',
+    plugin: 'set_network_config',
+  },
   getIpAddress: {
     _package: 'host',
     plugin: 'get_ip_address',

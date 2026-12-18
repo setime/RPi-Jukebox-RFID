@@ -7,7 +7,7 @@ playing streams and podcasts.
 
 In the following is the currently implemented feature list in more detail. It also shows some of the shortcomings. However, the list is _not complete in terms of planned features_, but probably _reflects more of where work is currently being put into_.
 
-**For new contributors:** If you want to port a feature from version 2.X or implement a new feature, contact us. Open an issue or join us in the chat room. You may pick topics marked as open below, but also any other topic missing in the list below. As mentioned, that list is not complete in terms of open features. Check the [Contribution guide](../../CONTRIBUTING.md).
+**For new contributors:** To implement a feature, open an issue or join us in the chat room. You may pick topics marked as open below, but also any other topic missing in the list below. As mentioned, that list is not complete in terms of open features. Check the [Contribution guide](../../CONTRIBUTING.md).
 
 Topics marked _in progress_ are already in the process of implementation by community members.
 
@@ -45,7 +45,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] Temperature getter
   - [x] Timer + Publisher
 - [x] RPi is_throttled getter
-  - [x] Decode hex value to readable string (check version 2.x mqtt as reference?)
+  - [x] Decode hex value to readable string
   - [x] Timer + Publisher
 - [x] Git hash log information
   - [x] Log and publish this!

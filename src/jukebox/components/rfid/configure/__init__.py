@@ -1,7 +1,11 @@
+import importlib
 import logging
 import os
-import importlib
 import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
 
 import jukebox.cfghandler
 from misc.simplecolors import Colors
@@ -11,6 +15,16 @@ import misc.inputminus as pyil
 logger = logging.getLogger()
 
 NO_RFID_READER = 'No RFID Reader'
+
+
+def _project_config(reader_path: str) -> tuple[Path, dict[str, Any]]:
+    reader_dir = Path(reader_path).resolve()
+    for project_dir in reader_dir.parents:
+        pyproject = project_dir / "pyproject.toml"
+        if pyproject.is_file():
+            with pyproject.open("rb") as project_file:
+                return project_dir, tomllib.load(project_file)
+    raise FileNotFoundError(f"Could not find pyproject.toml for RFID reader: {reader_path}")
 
 
 def reader_install_dependencies(reader_path: str, dependency_install: str) -> None:
@@ -25,15 +39,30 @@ def reader_install_dependencies(reader_path: str, dependency_install: str) -> No
 
     """
     if dependency_install != 'no':
-        if os.path.exists(reader_path + '/requirements.txt'):
-            # The python dependencies (if any)
+        project_dir, project_config = _project_config(reader_path)
+        reader_name = Path(reader_path).name.replace("_", "-")
+        extra = f"reader-{reader_name}"
+        extras = project_config.get("project", {}).get("optional-dependencies", {})
+        if extra in extras:
             print("\nInstalling/Checking Python dependencies  ...\n")
             if dependency_install == 'auto' or pyil.input_yesno("Install Python dependencies?", blank=True,
                                                                 prompt_color=Colors.lightgreen, prompt_hint=True):
                 print(f"{'=' * 80}")
-                quiet_level = '-q' if logger.isEnabledFor(logging.DEBUG) else ''
-                subprocess.run(f"pip install --upgrade {quiet_level} -r requirements.txt", cwd=reader_path,
-                               shell=True, check=False)
+                uv = Path(sys.executable).with_name("uv")
+                subprocess.run(
+                    [
+                        str(uv),
+                        "sync",
+                        "--locked",
+                        "--extra",
+                        extra,
+                        "--inexact",
+                        "--python",
+                        sys.executable,
+                    ],
+                    cwd=project_dir,
+                    check=True,
+                )
                 print(f"\n{'=' * 80}\nInstalling dependencies ... done!")
         if os.path.exists(reader_path + '/setup.inc.sh'):
             # The shell dependencies/settings (if any)
@@ -72,9 +101,8 @@ def reader_load_module(reader_name):
                             "This usually means some dependencies are not installed.\n"
                             "If this script is called with -d a, an attempt will be made to install the dependencies "
                             "automatically\n"
-                            "You may install the dependencies manually before re-executing this script by:\n"
-                            "'$ pip install -r requirements.txt' in the reader's submodule directory and \n"
-                            "'$ ./setup.inc.sh'\n"
+                            "Re-run the RFID setup tool and choose to install this reader's uv extra, then run "
+                            "'./setup.inc.sh' if the reader needs system configuration.\n"
                             "In case of doubt reboot!\n\n"
                             f"{'=' * 80}\n")
         # There is no possible graceful recovery from this
@@ -125,7 +153,7 @@ def query_user_for_reader(dependency_install='query') -> dict:
     - search for available reader subpackages
     - dynamically load the description module for each reader subpackage
     - queries user for selection
-    - if no_dep_install=False, install dependencies as given by requirements.txt and execute setup.inc.sh of subpackage
+    - if no_dep_install=False, install the reader's uv extra and execute setup.inc.sh of subpackage
     - dynamically load the actual reader module from the reader subpackage
     - if selected reader has customization options query user for that now
     - return configuration

@@ -1,6 +1,7 @@
 # RPi-Jukebox-RFID Version 3
 # Copyright (c) See file LICENSE in project root folder
 
+import ipaddress
 import os
 import shutil
 import subprocess
@@ -188,6 +189,133 @@ def get_ip_address():
     # only get first if multiple adresses are present (ipv4/ipv6)
     ip_address = ip_address.split(' ')[0]
     return ip_address
+
+
+def _nmcli(*args, sudo=False):
+    cmd = (['sudo'] if sudo else []) + ['nmcli', *args]
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+                          stdin=subprocess.DEVNULL, text=True, timeout=15)
+
+
+def _nm_default_interface():
+    """Interface of the default route, falling back to the first connected non-loopback device"""
+    ret = subprocess.run(['ip', '-4', 'route', 'show', 'default'], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, check=False, text=True)
+    for line in ret.stdout.splitlines():
+        parts = line.split()
+        if 'dev' in parts:
+            return parts[parts.index('dev') + 1]
+    ret = _nmcli('-t', '-f', 'DEVICE,STATE', 'device', 'status')
+    for line in ret.stdout.splitlines():
+        device, _, state = line.rpartition(':')
+        if state == 'connected' and device != 'lo':
+            return device
+    return None
+
+
+def _nm_active_connection(interface):
+    ret = _nmcli('-g', 'GENERAL.CONNECTION', 'device', 'show', interface)
+    name = ret.stdout.strip()
+    return name if ret.returncode == 0 and name and name != '--' else None
+
+
+@plugin.register
+def get_network_config():
+    """Get the IP configuration of the active network connection (NetworkManager only)
+
+    Returns a dict. `supported` is False if NetworkManager is not available or no connection is active.
+    """
+    if not command_exists('nmcli'):
+        return {'supported': False, 'reason': 'nmcli-not-found'}
+    try:
+        interface = _nm_default_interface()
+        connection = _nm_active_connection(interface) if interface else None
+        if not connection:
+            return {'supported': False, 'reason': 'no-active-connection'}
+
+        ret = _nmcli('-t', '-f', 'ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv6.method',
+                     'connection', 'show', connection)
+        if ret.returncode != 0:
+            logger.error(f"nmcli error: {ret.stderr}")
+            return {'supported': False, 'reason': 'nmcli-error'}
+        values = {}
+        for line in ret.stdout.splitlines():
+            key, _, value = line.partition(':')
+            values[key] = value
+
+        address, prefix = '', 24
+        first = values.get('ipv4.addresses', '').split(',')[0].strip()
+        if first and first != '--':
+            try:
+                iface = ipaddress.ip_interface(first)
+                address, prefix = str(iface.ip), iface.network.prefixlen
+            except ValueError:
+                pass
+        dns = values.get('ipv4.dns', '').replace('\\:', ':')
+        return {
+            'supported': True,
+            'interface': interface,
+            'connection': connection,
+            'static': values.get('ipv4.method') == 'manual',
+            'ip': address,
+            'prefix': prefix,
+            'gateway': '' if values.get('ipv4.gateway', '--') == '--' else values.get('ipv4.gateway', ''),
+            'dns': '' if dns in ('', '--') else dns,
+            'ipv6': values.get('ipv6.method') not in ('disabled', 'ignore'),
+            'current_ip': get_ip_address(),
+        }
+    except Exception as e:
+        logger.error(f"{e.__class__.__name__}: {e}")
+        return {'supported': False, 'reason': 'error'}
+
+
+@plugin.register
+def set_network_config(static, ip='', prefix=24, gateway='', dns='', ipv6=True):
+    """Set static IPv4 / DHCP and enable/disable IPv6 on the active connection (NetworkManager only)
+
+    The connection is re-activated after a short delay, so the RPC reply still gets through.
+    Note that the device may get a new address and the web UI will have to be reopened.
+    """
+    static, ipv6 = bool(static), bool(ipv6)
+    cfg_now = get_network_config()
+    if not cfg_now.get('supported'):
+        return {'error': {'code': -1, 'message': f"Network configuration not supported: {cfg_now.get('reason')}"}}
+
+    args = []
+    try:
+        if static:
+            prefix = int(prefix)
+            if not 1 <= prefix <= 30:
+                raise ValueError('Prefix length must be between 1 and 30')
+            address = ipaddress.IPv4Interface(f'{ip}/{prefix}')
+            gw = ipaddress.IPv4Address(gateway)
+            if gw not in address.network or gw == address.ip:
+                raise ValueError('Gateway must be a different address in the same subnet')
+            if address.ip in (address.network.network_address, address.network.broadcast_address):
+                raise ValueError('Invalid host address for this subnet')
+            dns_list = [str(ipaddress.IPv4Address(d.strip())) for d in dns.replace(';', ',').replace(' ', ',').split(',')
+                        if d.strip()] or [str(gw)]
+            args += ['ipv4.method', 'manual', 'ipv4.addresses', str(address), 'ipv4.gateway', str(gw),
+                     'ipv4.dns', ','.join(dns_list)]
+        else:
+            args += ['ipv4.method', 'auto', 'ipv4.addresses', '', 'ipv4.gateway', '', 'ipv4.dns', '']
+    except ValueError as e:
+        return {'error': {'code': -1, 'message': str(e)}}
+    args += ['ipv6.method', 'auto' if ipv6 else 'disabled']
+
+    connection = cfg_now['connection']
+    ret = _nmcli('connection', 'modify', connection, *args, sudo=True)
+    if ret.returncode != 0:
+        msg = f"Error setting network config: {ret.stderr.strip()}"
+        logger.error(msg)
+        return {'error': {'code': -1, 'message': msg}}
+
+    # Re-activate detached; the connection drops briefly, so this must not block the RPC reply
+    subprocess.Popen(['sh', '-c', 'sleep 2; exec sudo nmcli connection up "$1"', 'sh', connection],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                     start_new_session=True)
+    logger.info(f"Network config of '{connection}' changed (static={static}, ipv6={ipv6}); reconnecting")
+    return 'ok'
 
 
 @plugin.register

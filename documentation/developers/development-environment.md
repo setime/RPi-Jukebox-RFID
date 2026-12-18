@@ -22,27 +22,29 @@ The full setup is running on the RPi and you access files via SSH.
 We recommend to use at least a Pi 3 or Pi Zero 2 for development. While this hardware won\'t be needed in production, it comes in helpful while developing.
 
 1. Follow the [installation preperation](../builders/installation.md#install-raspberry-pi-os-lite) steps
-1. [Install](../builders/installation.md#development) your feature/fork branch of the Jukebox software. The official repository will be set as `upstream`.
+1. [Install Phoniebox](../builders/installation.md#install-or-update-phoniebox) on the supported Raspberry Pi target.
 1. Wait for the commit's [exact CI bundle](./webapp.md#ci-bundles) before installing it on the Raspberry Pi.
 
 ## Develop on local machine
 
 The jukebox also runs on any Linux machine. The Raspberry Pi specific stuff will not work of course. That is no issue depending our your development area. USB RFID Readers, however, will work. You will have to install and configure [MPD (Music Player Daemon)](https://www.musicpd.org/).
 
-Install the runtime and development dependencies from `requirements-dev.txt`:
+Install uv 0.14.0, then sync the runtime and development dependencies:
 
 ``` bash
-pip install --upgrade setuptools wheel
-pip install -r requirements-dev.txt
+uv sync --locked --extra dev
 ```
 
-`requirements-dev.txt` installs PyZMQ from a binary wheel. If a wheel is not
+For RFID reader development, add that reader's optional extra, for example
+`--extra reader-pn532-i2c-py532`.
+
+The `dev` extra prefers a PyZMQ binary wheel. If a wheel is not
 available for a development system, install its `libzmq3-dev` package and
 build only the Python binding against that system library:
 
 ``` bash
 env -u ZMQ_DRAFT_API -u ZMQ_PREFIX \
-  PYZMQ_NO_BUNDLE=ON pip install --no-binary=pyzmq pyzmq
+  PYZMQ_NO_BUNDLE=ON uv pip install --no-binary pyzmq pyzmq
 ```
 
 `PYZMQ_NO_BUNDLE=ON` prevents the fallback build from downloading or

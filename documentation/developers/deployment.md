@@ -51,16 +51,17 @@ preserves user state outside the package. Existing branch-based installations
 should migrate by installing the package and running the provisioner; it
 reuses their `shared` directory.
 
-Python runtime requirements are installed from the uv-generated, SHA-256
-hashed Python 3.11 arm64 lock. APT still resolves versions from the configured
+Runtime and per-reader optional Python dependencies are declared in
+`pyproject.toml` and pinned with hashes in `uv.lock`. The target currently
+uses Python 3.11 on arm64. APT still resolves versions from the configured
 Bookworm repositories; only problematic APT packages should be pinned.
 Hardware integrations are mostly plugins loaded inside the daemon, not
 independent systemd services. The daemon currently has hard systemd
 dependencies on MPD and PipeWire Pulse; Spotify is a separate optional service.
 
-Regenerate the Python lock with uv 0.14.0 using
-`ci/installation/check_python_lock.sh`; the CI workflow checks that the committed
-lock still matches `requirements.txt`.
+Regenerate the Python lock with uv 0.14.0 using `uv lock`. Run
+`ci/installation/check_python_lock.sh` to verify that `uv.lock` matches
+`pyproject.toml`.
 
 ## Debian package releases
 

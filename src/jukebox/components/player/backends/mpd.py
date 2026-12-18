@@ -72,8 +72,7 @@ sudo -u mpd speaker-test -t wav -c 2
 # Die Web App ruft immer (1) auf und die RFID immer (2). Jetzt kann man sogar für einige Karten sagen
 # immer (1) - also kein Second Swipe und für andere (2).
 # Sollte der Reader das Swcond swipe dekodieren, muss aber der Reader den Status des Player kennen.
-# Das ist allerdings ein Problem. In Version 2 ist das nicht aufgefallen,
-# weil alles uber File I/Os lief - Thread safe ist das nicht!
+# Shared file access would not be thread-safe.
 #
 # Beispiel: Second swipe bei anderen Funktionen, hier: WiFi on/off.
 # Was die Karte Action tut ist ein Toggle. Der Toggle hängt vom Wifi State ab, den der RFID Kartenleser nicht kennt.

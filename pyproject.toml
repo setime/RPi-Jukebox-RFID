@@ -1,0 +1,42 @@
+[project]
+name = "phoniebox-runtime"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = [
+    "evdev",
+    "gpiozero",
+    "mutagen",
+    "paho-mqtt",
+    "pyalsaaudio",
+    "pulsectl",
+    "python-mpd2",
+    "requests",
+    "rpi-lgpio",
+    "ruamel.yaml",
+    "tornado",
+    "uv==0.14.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "coverage",
+    "flake8>=4.0.0",
+    "mock",
+    "pydoc-markdown",
+    "pyzmq",
+    "pytest",
+    "pytest-cov",
+]
+"reader-fake-reader-gui" = ["ttkthemes"]
+"reader-generic-nfcpy" = ["nfcpy"]
+"reader-mfrc522-i2c" = ["mfrc522_i2c"]
+"reader-pn532-i2c-py532" = ["py532lib"]
+"reader-rc522-spi" = [
+    "pi-rc522-gpiozero @ git+https://github.com/hoffie/pi-rc522-gpiozero@1dc878c",
+]
+"reader-rdm6300-serial" = ["pyserial"]
+
+[tool.uv]
+package = false
+required-version = "==0.14.0"
+no-binary-package = ["lgpio"]

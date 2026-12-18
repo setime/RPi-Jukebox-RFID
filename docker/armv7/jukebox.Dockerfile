@@ -1,4 +1,4 @@
-FROM arm32v7/debian:buster-slim
+FROM arm32v7/debian:bookworm-slim
 
 # Prepare Raspberry Pi like environment
 
@@ -39,8 +39,8 @@ USER ${USER}
 WORKDIR ${HOME}
 COPY --chown=${USER}:${USER} . ${INSTALLATION_PATH}/
 
-RUN pip install --no-cache-dir --upgrade setuptools wheel \
-    && pip install --no-cache-dir -r ${INSTALLATION_PATH}/requirements.txt
+RUN pip install --no-cache-dir --no-deps "uv==0.14.0" \
+    && uv sync --project ${INSTALLATION_PATH} --locked --no-dev
 
 EXPOSE 5555 5556 5558
 

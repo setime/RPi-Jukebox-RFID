@@ -2375,17 +2375,6 @@ This file provides definitions for MQTT to RPC command aliases
 See [RPC Commands](../../builders/rpc-commands.md)
 
 
-<a id="components.mqtt.mqtt_command_alias.get_mute"></a>
-
-#### get\_mute
-
-```python
-def get_mute(payload) -> bool
-```
-
-Helper to toggle mute in legacy support.
-
-
 <a id="components.volume"></a>
 
 # components.volume
@@ -4349,7 +4338,7 @@ This function performs the following steps, to find and present all available re
 - search for available reader subpackages
 - dynamically load the description module for each reader subpackage
 - queries user for selection
-- if no_dep_install=False, install dependencies as given by requirements.txt and execute setup.inc.sh of subpackage
+- if no_dep_install=False, install the reader's uv extra and execute setup.inc.sh of subpackage
 - dynamically load the actual reader module from the reader subpackage
 - if selected reader has customization options query user for that now
 - return configuration

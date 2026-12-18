@@ -1,4 +1,4 @@
-# RFID Jukebox Version 3 (aka future3)
+# Phoniebox RFID Jukebox
 
 ![GitHub last commit (branch)](https://img.shields.io/github/last-commit/MiczFlor/RPi-Jukebox-RFID/future3/develop)
 
@@ -6,12 +6,10 @@
 
 [![Matrix chat](https://matrix.to/img/matrix-badge.svg)](https://matrix.to/#/#phoniebox_community:gitter.im)
 
-## What is this?
+## About
 
-The exiting, new **Version 3** of the RPi Jukebox RFID. A complete re-write of the Jukebox.
-
-To find out more about the RPi Jukebox RFID
-project check out the [documentation of Version 2](<https://github.com/MiczFlor/RPi-Jukebox-RFID>)
+Phoniebox is a Raspberry Pi jukebox controlled by RFID cards, physical
+controls, and a web interface.
 
 ## Where are the Help pages?
 

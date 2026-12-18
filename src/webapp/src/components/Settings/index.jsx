@@ -4,6 +4,7 @@ import { Grid } from '@mui/material';
 import SettingsAudio from './audio/index';
 import SettingsAutoHotspot from './autohotspot';
 import SettingsGeneral from './general';
+import SettingsNetwork from './network';
 import SettingsSecondSwipe from './secondswipe';
 import SettingsSpotify from './spotify';
 import SettingsStatus from './status/index';
@@ -46,6 +47,9 @@ const Settings = () => {
       </Grid>
       <Grid>
         <SettingsSecondSwipe />
+      </Grid>
+      <Grid>
+        <SettingsNetwork />
       </Grid>
       <Grid>
         <SettingsAutoHotspot />

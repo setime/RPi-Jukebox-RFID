@@ -19,13 +19,3 @@ to the package; existing data in `~/RPi-Jukebox-RFID/shared` is reused. Keep
 the old installation directory until the package setup has been verified.
 See the [installation guide](./installation.md) and
 [deployment overview](../developers/deployment.md) for details.
-
-## Migration path from Version 2
-
-There is no update path from Version 2.x. Install Version 3 on a fresh
-Raspberry Pi OS image. See [Installing Phoniebox](./installation.md).
-
-> [!IMPORTANT]
-> Start with a fresh SD card image. Do not pull the Version 3 branch into an
-> existing Version 2.x directory or run the Version 3 provisioner on a system
-> that still has Version 2.x installed.

@@ -271,7 +271,6 @@ class SyncRfidcards:
                         '--recursive', '--itemize-changes',
                         '--safe-links', '--times', '--omit-dir-times',
                         '--delete', '--prune-empty-dirs',
-                        '--exclude=folder.conf',  # exclude if existing from v2.x
                         '--exclude=.*', '--exclude=.*/', '--exclude=@*/', '--cvs-exclude'
                         ] + _mode_params)
 

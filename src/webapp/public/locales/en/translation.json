@@ -308,6 +308,22 @@
         "failed": "Shut Down failed"
       }
     },
+    "network": {
+      "title": "Network",
+      "not-supported": "Network configuration requires NetworkManager and an active connection.",
+      "static-ip": "Static IP address",
+      "ipv6": "IPv6",
+      "ip": "IP address",
+      "prefix": "Prefix length",
+      "gateway": "Gateway",
+      "dns": "DNS servers (comma separated, default: gateway)",
+      "apply": "Apply",
+      "applying": "Applying ...",
+      "applied": "Saved. The connection is restarting. If the IP address changed, reopen the web app at the new address.",
+      "failed": "Could not apply network settings",
+      "invalid": "Please enter valid IPv4 addresses.",
+      "current": "Current address: {{ip}} ({{interface}})"
+    },
     "autohotspot": {
       "title": "Auto Hotspot",
       "not-installed": "This feature is not installed.",

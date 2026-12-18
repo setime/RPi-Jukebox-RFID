@@ -5,10 +5,6 @@
 * Structure of files and folders
 * How to contribute
 
-# Differences to Version 2
-
-The naming conventions have changed from Version 2 to Version 3. Do use the new naming convention!
-
 # Naming conventions
 
 The Jukebox core app is written entirely in Python. Therefore, we follow the [Python Style Guide](https://www.python.org/dev/peps/pep-0008/).
@@ -16,7 +12,6 @@ The Jukebox core app is written entirely in Python. Therefore, we follow the [Py
 * **Files & folder names**
   * all **lower case**
   * separate words with **underscore** `_` (**no** dashes - this conflicts with Python module names!)
-    * Note: This is the major difference to Version 2. Follow this rule!
   * be **descriptive** in your wording (e.g. `raspberry`, not `juicy-red-thing`)
   * move **from general to specific** (e.g. `food-fruit-raspberry`, not `raspberry-food-fruit`)
   * unique and clear product IDs (e.g. MAX7219)
@@ -52,7 +47,7 @@ These guidelines help us maintain a streamlined process and stay on top of incom
 To report bug fixes and improvements, please follow the steps outlined below:
 
 1. For bug fixes and minor improvements, simply open a new issue or pull request (PR).
-2. If you intend to port a feature from Version 2.x to future3 or wish to implement a new feature, we recommend reaching out to us beforehand.
+2. For a substantial new feature, we recommend reaching out to us beforehand.
    * In such cases, please create an issue outlining your plans and intentions.
    * We will ensure that there are no ongoing efforts on the same topic.
 
@@ -62,8 +57,7 @@ We eagerly await your contributions! You can review the current [feature list](d
 
 * Make sure you have a [GitHub account](https://github.com/signup/free)
 * Open an issue if one does not already exist
-  * Mark the issue with the `future3` label. This is important to us, to distinguish between the versions.
-    Version 2 will continue to live for quite a while.
+  * Apply any relevant project labels.
   * Clearly describe the issue including steps to reproduce when it is a bug
   * Make sure you fill in the earliest version that you know has the issue
 
@@ -165,7 +159,7 @@ The original contributor will be notified of the revert.
 ## Guidelines
 
 * Phoniebox runs on Raspberry Pi OS.
-* Minimum python version is currently **Python 3.9**.
+* Minimum Python version is **Python 3.11**.
 
 ## Additional Resources
 

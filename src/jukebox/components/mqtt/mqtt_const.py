@@ -12,8 +12,6 @@ class Mqtt_Attributes(Enum):
     RANDOM = "attribute/random"
     REPEAT = "attribute/repeat"
     REPEAT_MODE = "attribute/repeat_mode"
-    VOLUME = "attribute/volume"
-    MUTE = "attribute/mute"
 
 
 class Mqtt_Commands(Enum):

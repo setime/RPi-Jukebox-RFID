@@ -13,9 +13,9 @@ on:
         - 'resources/**'
         - 'src/jukebox/jukebox/version.py'
         - 'packages*.txt'
-        - 'requirements*.txt'
+        - 'pyproject.toml'
+        - 'uv.lock'
   pull_request:
-    # Keep PR checks scoped to version 3 target branches while v2 coexists.
     branches:
         - future3/develop
         - future3/main
@@ -26,7 +26,8 @@ on:
         - 'resources/**'
         - 'src/jukebox/jukebox/version.py'
         - 'packages*.txt'
-        - 'requirements*.txt'
+        - 'pyproject.toml'
+        - 'uv.lock'
 
 # let only one instance run the test so cache is not corrupted.
 # cancel already running instances as only the last run will be relevant

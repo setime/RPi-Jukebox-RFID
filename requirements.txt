@@ -20,7 +20,7 @@ tornado
 # RPi's GPIO packages:
 # Shim that preserves the RPi.GPIO API on kernels >= 6.6 (Trixie),
 # where /sys/class/gpio/ is gone. See https://github.com/MiczFlor/RPi-Jukebox-RFID/issues/2313
-rpi-lgpio --no-binary=lgpio
+rpi-lgpio
 gpiozero
 
 # Debian and Raspberry Pi OS installations provide PyZMQ through the

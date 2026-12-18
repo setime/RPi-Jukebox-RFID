@@ -1,0 +1,2 @@
+# Bootstrap tool used by the installer to sync the hashed runtime lockfiles.
+uv==0.14.0

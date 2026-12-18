@@ -74,7 +74,11 @@ _jukebox_webapp_download() {
 _jukebox_webapp_register_as_system_service_with_nginx() {
   print_lc "  Configure nginx"
 
-  sudo mv -f "${WEBAPP_NGINX_SITE_DEFAULT_CONF}" "${WEBAPP_NGINX_SITE_DEFAULT_CONF}.orig"
+  if [[ -f "${WEBAPP_NGINX_SITE_DEFAULT_CONF}" ]]; then
+    local backup_file="${WEBAPP_NGINX_SITE_DEFAULT_CONF}.backup-$(date +%Y%m%d-%H%M%S)-$$"
+    sudo cp -a "${WEBAPP_NGINX_SITE_DEFAULT_CONF}" "${backup_file}" \
+      || exit_on_error "Could not back up the existing nginx configuration."
+  fi
   sudo cp -f "${INSTALLATION_PATH}/resources/default-settings/nginx.default" "${WEBAPP_NGINX_SITE_DEFAULT_CONF}"
   sudo sed -i "s|%%INSTALLATION_PATH%%|${INSTALLATION_PATH}|g" "${WEBAPP_NGINX_SITE_DEFAULT_CONF}"
   _jukebox_webapp_disable_ipv6_listener_if_unavailable
@@ -116,7 +120,10 @@ _jukebox_webapp_check() {
 }
 
 _run_setup_jukebox_webapp() {
-    if [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" == true || "$ENABLE_WEBAPP_PROD_DOWNLOAD" == "release-only" ]] ; then
+    if [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" == "package" ]]; then
+        verify_dirs_exists "${INSTALLATION_PATH}/src/webapp/build"
+        print_lc "  Using the Web App bundle included in the Debian package"
+    elif [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" == true || "$ENABLE_WEBAPP_PROD_DOWNLOAD" == "release-only" ]] ; then
         if ! _jukebox_webapp_download; then
             local git_head_hash
             git_head_hash=$(git -C "${INSTALLATION_PATH}" rev-parse --verify --quiet HEAD) \

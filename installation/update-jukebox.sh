@@ -25,6 +25,12 @@ if ! : >> "${UPDATE_LOGFILE}"; then
 fi
 exec > >(tee -a "${UPDATE_LOGFILE}") 2>&1
 
+if ! bash "${INSTALLATION_PATH}/installation/preflight.sh"; then
+  echo "ERROR: This updater supports Raspberry Pi OS Bookworm on Raspberry Pi Zero 2 W."
+  echo "Update log: ${UPDATE_LOGFILE}"
+  exit 1
+fi
+
 exit_on_error() {
   echo
   echo "ERROR: $*"
@@ -115,6 +121,6 @@ if [[ -f "${nginx_config}" ]] \
 fi
 
 echo
-echo "Update complete. Existing settings in ${SETTINGS_PATH} were preserved."
-echo "Review ${INSTALLATION_PATH}/resources/default-settings for newly added settings."
+echo "Update complete. Existing settings in ${SETTINGS_PATH} were preserved and merged with new defaults."
+echo "Settings backups, when needed, are stored in ${HOME_PATH}/.local/state/phoniebox/settings-backups."
 echo "Update log: ${UPDATE_LOGFILE}"

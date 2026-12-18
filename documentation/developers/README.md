@@ -5,6 +5,7 @@
 * [Development Environment](./development-environment.md)
 * [Python Development Notes](python.md)
 * [Documentation (with Markdown)](documentation.md)
+* [Deployment Overview](./deployment.md)
 
 ## Reference
 

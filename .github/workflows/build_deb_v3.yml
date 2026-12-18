@@ -1,0 +1,49 @@
+name: Build and publish Raspberry Pi arm64 Debian package
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          source_version="$(python3 src/jukebox/jukebox/version.py)"
+          tag_version="${RELEASE_TAG#v}"
+          if [ "${source_version}" != "${tag_version}" ]; then
+            echo "Tag ${RELEASE_TAG} does not match source version ${source_version}." >&2
+            exit 1
+          fi
+
+      - name: Build Web App
+        uses: ./.github/actions/build-webapp
+
+      - name: Build Debian package
+        run: bash packaging/deb/build.sh "${RUNNER_TEMP}/phoniebox-dist"
+
+      - name: Create checksums
+        run: |
+          cd "${RUNNER_TEMP}/phoniebox-dist"
+          sha256sum phoniebox_*.deb > SHA256SUMS
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ runner.temp }}/phoniebox-dist/phoniebox_*.deb
+            ${{ runner.temp }}/phoniebox-dist/SHA256SUMS
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          overwrite_files: true

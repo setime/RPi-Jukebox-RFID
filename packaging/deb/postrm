@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = purge ]; then
+    if [ -L /opt/phoniebox/shared ]; then
+        rm -f /opt/phoniebox/shared
+    fi
+    rm -rf /opt/phoniebox/.venv
+fi
+
+exit 0

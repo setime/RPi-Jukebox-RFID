@@ -1,0 +1,11 @@
+Package: phoniebox
+Version: @DEB_VERSION@
+Section: sound
+Priority: optional
+Architecture: arm64
+Depends: bash, python3 (>= 3.11), python3-venv
+Maintainer: Phoniebox contributors <noreply@github.com>
+Description: Phoniebox RFID jukebox application
+ Versioned Phoniebox application files for Raspberry Pi OS Bookworm on
+ Raspberry Pi Zero 2 W (arm64). Run installation/provision-jukebox.sh
+ after installing the package to configure the device and user services.

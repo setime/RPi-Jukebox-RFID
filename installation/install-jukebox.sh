@@ -127,6 +127,11 @@ _download_jukebox_source() {
   log "#########################################################"
 }
 
+_run_target_preflight() {
+  bash "${INSTALLATION_PATH}/installation/preflight.sh" \
+    || exit_on_error "This installer supports Raspberry Pi OS Bookworm on Raspberry Pi Zero 2 W."
+}
+
 _load_sources() {
     # Load / Source dependencies
     for i in "${INSTALLATION_PATH}"/installation/includes/*; do
@@ -150,6 +155,7 @@ log "User home dir: $HOME_PATH"
 
 _download_jukebox_source
 cd "${INSTALLATION_PATH}" || exit_on_error "ERROR: Changing to install dir failed."
+_run_target_preflight
 _load_sources
 
 welcome

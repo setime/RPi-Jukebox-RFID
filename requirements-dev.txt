@@ -1,5 +1,6 @@
 # Runtime dependencies
 -r requirements.txt
+--no-binary=lgpio
 
 # Use a standard PyZMQ wheel in development; never build bundled libzmq.
 --only-binary=pyzmq

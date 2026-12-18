@@ -105,7 +105,7 @@ For a headless Phoniebox without HTTPS, create an SSH tunnel from the computer
 running the browser:
 
 ```bash
-ssh -L 3000:127.0.0.1:80 USER@PHONIEBOX_HOST
+ssh -N -L 3000:127.0.0.1:80 pi@phoniebox.local
 ```
 
 Keep the tunnel open, browse to <http://127.0.0.1:3000>, and select

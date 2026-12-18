@@ -3,7 +3,7 @@
 JUKEBOX_SERVICE_NAME="${SYSTEMD_USR_PATH}/jukebox-daemon.service"
 
 _jukebox_core_install_python_requirements() {
-  print_lc "  Install Python requirements"
+  print_lc "  Sync locked Python requirements with uv"
 
   cd "${INSTALLATION_PATH}" || exit_on_error
 
@@ -25,13 +25,22 @@ _jukebox_core_install_python_requirements() {
     python -m pip uninstall -y pyzmq
   fi
 
-  # Build tooling is needed for native Python dependencies, but is not part of
-  # the Jukebox runtime requirements.
+  # Bootstrap uv in the project environment; runtime dependencies themselves
+  # are installed only from the architecture-specific hashed lock.
   pip install --upgrade pip setuptools wheel
-  # Remove excluded libs, if installed - see https://github.com/MiczFlor/RPi-Jukebox-RFID/pull/2470
-  pip uninstall -y -r "${INSTALLATION_PATH}"/requirements-excluded.txt
+  pip install --no-deps -r "${INSTALLATION_PATH}/requirements-uv.txt"
 
-  pip install --no-cache-dir -r "${INSTALLATION_PATH}/requirements.txt"
+  "${VIRTUAL_ENV}/bin/uv" pip sync \
+    --python "${VIRTUAL_ENV}/bin/python" \
+    --no-binary lgpio \
+    --require-hashes \
+    -r "${INSTALLATION_PATH}/requirements.lock.txt" \
+    || exit_on_error "Could not synchronize the locked Python requirements."
+
+  # Remove excluded libs, if installed - see https://github.com/MiczFlor/RPi-Jukebox-RFID/pull/2470
+  "${VIRTUAL_ENV}/bin/uv" pip uninstall \
+    --python "${VIRTUAL_ENV}/bin/python" \
+    -r "${INSTALLATION_PATH}/requirements-excluded.txt"
 }
 
 _jukebox_core_check_zmq() {
@@ -43,14 +52,12 @@ _jukebox_core_check_zmq() {
 }
 
 _jukebox_core_install_settings() {
-  print_lc "  Register Jukebox settings"
-  mkdir -p "${SETTINGS_PATH}"
-  if [[ ! -e "${SETTINGS_PATH}/jukebox.yaml" ]]; then
-    cp "${INSTALLATION_PATH}/resources/default-settings/jukebox.default.yaml" "${SETTINGS_PATH}/jukebox.yaml"
-  fi
-  if [[ ! -e "${SETTINGS_PATH}/logger.yaml" ]]; then
-    cp "${INSTALLATION_PATH}/resources/default-settings/logger.default.yaml" "${SETTINGS_PATH}/logger.yaml"
-  fi
+  print_lc "  Migrate Jukebox settings"
+  "${VIRTUAL_ENV}/bin/python" "${INSTALLATION_PATH}/installation/migrate_settings.py" \
+    --settings-dir "${SETTINGS_PATH}" \
+    --defaults-dir "${INSTALLATION_PATH}/resources/default-settings" \
+    --backup-root "${HOME_PATH}/.local/state/phoniebox/settings-backups" \
+    || exit_on_error "ERROR: Settings migration failed. Existing settings were not intentionally overwritten."
 }
 
 _jukebox_core_register_as_service() {

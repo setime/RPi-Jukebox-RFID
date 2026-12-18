@@ -12,6 +12,9 @@ on:
         - '.dockerignore'
         - 'docker/Dockerfile.jukebox'
         - '**requirements*.txt'
+        - 'requirements.lock.txt'
+        - 'requirements-uv.txt'
+        - 'ci/installation/check_python_lock.sh'
         - '**.py'
   pull_request:
     branches:
@@ -25,6 +28,9 @@ on:
         - '.dockerignore'
         - 'docker/Dockerfile.jukebox'
         - '**requirements*.txt'
+        - 'requirements.lock.txt'
+        - 'requirements-uv.txt'
+        - 'ci/installation/check_python_lock.sh'
         - '**.py'
 
 jobs:
@@ -38,6 +44,12 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: 0.14.0
+    - name: Verify the Bookworm arm64 runtime lock
+      run: bash ci/installation/check_python_lock.sh
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v5
       with:

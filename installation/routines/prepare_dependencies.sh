@@ -79,9 +79,6 @@ It can be ignored! It's an artefact of the MPD installation - nothing we can do 
     log "  Install OS dependencies: ${APT_PACKAGES[*]}"
     sudo apt-get -y install \
         --no-install-recommends \
-        --allow-downgrades \
-        --allow-remove-essential \
-        --allow-change-held-packages \
         "${APT_PACKAGES[@]}" || exit_on_error "Failed to install OS dependencies"
 }
 

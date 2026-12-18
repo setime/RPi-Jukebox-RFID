@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    install -d -o root -g root -m 0755 /var/lib/phoniebox/shared
+    if [ ! -e /opt/phoniebox/shared ] && [ ! -L /opt/phoniebox/shared ]; then
+        ln -s /var/lib/phoniebox/shared /opt/phoniebox/shared
+    elif [ -e /opt/phoniebox/shared ] && [ ! -L /opt/phoniebox/shared ]; then
+        echo "Refusing to replace non-symlink /opt/phoniebox/shared." >&2
+        exit 1
+    fi
+fi
+
+exit 0

@@ -17,6 +17,7 @@ __pycache__/
 
 .git
 .venv
+dist/
 *~
 *.*~
 *.pyc

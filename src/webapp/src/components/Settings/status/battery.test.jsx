@@ -97,3 +97,13 @@ test('an unusual battery temperature and faults are called out', () => {
     'settings.status.battery.faults.thermal-shutdown, settings.status.battery.faults.safety-timer',
   );
 });
+
+test('a progress bar shows the charge level', () => {
+  renderBattery({ ...loaded, batt_status: { soc: 42, charging: 0 } });
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+});
+
+test('no progress bar before the first status arrives', () => {
+  renderBattery(loaded);
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});

@@ -14,6 +14,9 @@ import request from '../../utils/request';
 
 export const NO_READER = 'none';
 
+// Requests reject with a plain string (RPC error message), not an Error object
+const errorText = error => (typeof error === 'string' ? error : error?.message);
+
 const fieldValue = (field, value) => (value === undefined ? field.default : value);
 
 // Loads the reader state and applies a reader choice: enables the needed system
@@ -38,7 +41,7 @@ export const useReaderSettings = () => {
       ]);
       if (cancelled) return;
       if (error || !result || !Array.isArray(result.readers)) {
-        setLoadError(error?.message || t('settings.rfid.error-load'));
+        setLoadError(errorText(error) || t('settings.rfid.error-load'));
       }
       else {
         const first = result.readers[0];
@@ -82,18 +85,18 @@ export const useReaderSettings = () => {
       const needed = spec.interface;
       if (needed && interfaces[needed] && interfaces[needed].available && !interfaces[needed].enabled) {
         const { error } = await request('enableInterface', { name: needed });
-        if (error) return { error: error.message || t('settings.rfid.error-interface') };
+        if (error) return { error: errorText(error) || t('settings.rfid.error-interface') };
         setInterfaces(previous => ({ ...previous, [needed]: { ...previous[needed], enabled: true } }));
         rebootRequired = true;
       }
       if (!spec.installed) {
         const { error } = await request('installReaderDependencies', { module });
-        if (error) return { error: error.message || t('settings.rfid.error-install') };
+        if (error) return { error: errorText(error) || t('settings.rfid.error-install') };
         setTypes(previous => ({ ...previous, [module]: { ...previous[module], installed: true } }));
       }
     }
     const { error } = await request('setReader', { module, config: fullConfig });
-    if (error) return { error: error.message || t('settings.rfid.error-save') };
+    if (error) return { error: errorText(error) || t('settings.rfid.error-save') };
     setInitial({ module, config: fullConfig });
     return { rebootRequired };
   };

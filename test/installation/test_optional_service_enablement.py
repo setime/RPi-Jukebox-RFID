@@ -11,7 +11,7 @@ def test_missing_optional_service_is_skipped_during_disable():
     harness = r'''
 source "$1"
 
-log() { printf '%s\n' "$*" >> "$CALLS"; }
+log() { printf '%s\n' "$*"; }
 exit_on_error() { printf '%s\n' "$*" >&2; exit 42; }
 systemctl() {
     if [[ "$1" == 'show' ]]; then

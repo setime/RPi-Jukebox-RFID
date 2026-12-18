@@ -36,9 +36,14 @@ The Jukebox then always has the address
 
 so the Web App is at `http://10.42.0.1` and SSH at `pi@10.42.0.1`. The address is fixed and shown in the Web App.
 
-> [!NOTE]
-> Once the hotspot is running it stays up until the next reboot or until you reconnect to a WiFi network
-> manually. NetworkManager does not leave a running access point on its own when a known network comes back.
+## Leaving the hotspot again
+
+While the hotspot is enabled, a systemd timer (`phoniebox-hotspot-watch.timer`) checks every two minutes whether the
+hotspot is running. If it is, **no device is connected to it** and a saved WiFi network is back in range, the Jukebox
+leaves the hotspot and joins that network again.
+
+The check never interrupts you: as long as a phone or laptop is connected to the hotspot, it stays up.
+Without `iw` the connected devices cannot be counted, and the hotspot is then kept as well.
 
 ## Disabling
 

@@ -304,6 +304,7 @@ def hotspot(sandbox):
                      'case "$*" in\n'
                      '  "-t -f DEVICE,TYPE device") printf "lo:loopback\\nwlan0:wifi\\n" ;;\n'
                      '  "-t -f NAME connection show --active") printf "%s\\n" "$SHIM_ACTIVE" ;;\n'
+                     '  "-t -f SSID device wifi list ifname wlan0 --rescan yes") printf "%s" "$SHIM_WIFI_LIST" ;;\n'
                      'esac\n')
     nmcli.chmod(0o755)
     dnsmasq = sandbox['tmp'] / 'dnsmasq'
@@ -312,8 +313,21 @@ def hotspot(sandbox):
         'PHONIEBOX_NM_DIR': str(nm_dir),
         'PHONIEBOX_NMCLI': str(nmcli),
         'PHONIEBOX_DNSMASQ': str(dnsmasq),
+        'PHONIEBOX_SYSTEMD_DIR': str(sandbox['tmp'] / 'systemd'),
+        'PHONIEBOX_IW': str(sandbox['tmp'] / 'bin' / 'iw'),
         'SHIM_ACTIVE': 'preconfigured',
+        'SHIM_STATIONS': '0',
+        'SHIM_WIFI_LIST': '',
     })
+    (sandbox['tmp'] / 'systemd').mkdir()
+    iw = sandbox['tmp'] / 'bin' / 'iw'
+    iw.write_text('#!/bin/sh\n'
+                  'echo "iw $*" >> "$SHIM_LOG"\n'
+                  'i=0\n'
+                  'while [ "$i" -lt "$SHIM_STATIONS" ]; do\n'
+                  '  echo "Station aa:bb:cc:dd:ee:0$i (on wlan0)"; i=$((i+1))\n'
+                  'done\n')
+    iw.chmod(0o755)
     sandbox['profile'] = nm_dir / 'phoniebox-hotspot.nmconnection'
     return sandbox
 
@@ -609,3 +623,126 @@ def test_hostname_set_does_not_rewrite_an_up_to_date_hosts_file(sandbox):
 
     assert result.returncode == 0
     assert hosts.stat().st_mtime_ns == before
+
+
+def known_network(hotspot, name='Home', ssid='HomeNet', **extra):
+    lines = ['[connection]', f'id={name}', 'type=wifi', *[f'{k}={v}' for k, v in extra.items()],
+             '', '[wifi]', 'mode=infrastructure', f'ssid={ssid}']
+    (Path(hotspot['env']['PHONIEBOX_NM_DIR']) / f'{name}.nmconnection').write_text('\n'.join(lines) + '\n')
+
+
+def watch(hotspot, **env):
+    result, answer = call(hotspot, 'hotspot', 'watch', **env)
+    assert result.returncode == 0, result.stdout
+    return answer['result']
+
+
+def test_enabling_installs_and_starts_the_watch_timer(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+
+    systemd = hotspot['tmp'] / 'systemd'
+    service = (systemd / 'phoniebox-hotspot-watch.service').read_text()
+    timer = (systemd / 'phoniebox-hotspot-watch.timer').read_text()
+    assert 'ExecStart=/usr/lib/phoniebox/apply-settings hotspot watch' in service
+    assert 'Type=oneshot' in service
+    assert 'OnUnitActiveSec=2min' in timer and 'WantedBy=timers.target' in timer
+    assert any(line.startswith('systemctl enable --now phoniebox-hotspot-watch.timer')
+               for line in calls(hotspot))
+
+
+def test_disabling_stops_the_watch_timer(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+
+    call(hotspot, 'hotspot', 'disable')
+
+    assert any(line.startswith('systemctl disable --now phoniebox-hotspot-watch.timer')
+               for line in calls(hotspot))
+
+
+def test_watch_does_nothing_without_a_hotspot_profile(hotspot):
+    assert watch(hotspot) == {'action': 'none', 'reason': 'not-configured'}
+
+
+def test_watch_does_nothing_while_the_hotspot_is_not_running(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    known_network(hotspot)
+
+    assert watch(hotspot, SHIM_WIFI_LIST='HomeNet\n') == {'action': 'none', 'reason': 'inactive'}
+    assert not any(' connection down' in line or ' connection up' in line for line in calls(hotspot))
+
+
+def test_watch_returns_to_a_known_network_that_is_back_in_range(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    known_network(hotspot, name='Home', ssid='HomeNet')
+
+    answer = watch(hotspot, SHIM_ACTIVE='phoniebox-hotspot', SHIM_WIFI_LIST='Neighbour\nHomeNet\n')
+
+    assert answer == {'action': 'left-hotspot', 'network': 'HomeNet', 'connected': True}
+    log = calls(hotspot)
+    assert log.index('nmcli connection down phoniebox-hotspot') < log.index('nmcli connection up Home')
+
+
+def test_watch_never_cuts_off_a_connected_device(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    known_network(hotspot)
+
+    answer = watch(hotspot, SHIM_ACTIVE='phoniebox-hotspot', SHIM_STATIONS='1', SHIM_WIFI_LIST='HomeNet\n')
+
+    assert answer == {'action': 'none', 'reason': 'clients'}
+    assert not any(' connection down' in line for line in calls(hotspot))
+
+
+def test_watch_stays_when_the_known_network_is_not_in_range(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    known_network(hotspot)
+
+    answer = watch(hotspot, SHIM_ACTIVE='phoniebox-hotspot', SHIM_WIFI_LIST='Neighbour\n')
+
+    assert answer == {'action': 'none', 'reason': 'not-in-range'}
+    assert not any(' connection down' in line for line in calls(hotspot))
+
+
+def test_watch_ignores_the_hotspot_itself_and_disabled_or_access_point_profiles(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    known_network(hotspot, name='Off', ssid='OffNet', autoconnect='false')
+    nm = Path(hotspot['env']['PHONIEBOX_NM_DIR'])
+    (nm / 'Other-AP.nmconnection').write_text(
+        '[connection]\nid=Other-AP\ntype=wifi\n\n[wifi]\nmode=ap\nssid=ApNet\n')
+
+    answer = watch(hotspot, SHIM_ACTIVE='phoniebox-hotspot', SHIM_WIFI_LIST='OffNet\nApNet\nBox\n')
+
+    assert answer == {'action': 'none', 'reason': 'no-known-networks'}
+
+
+def test_watch_stays_when_the_clients_cannot_be_counted(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    known_network(hotspot)
+
+    answer = watch(hotspot, SHIM_ACTIVE='phoniebox-hotspot', SHIM_WIFI_LIST='HomeNet\n',
+                   PHONIEBOX_IW=str(hotspot['tmp'] / 'missing-iw'))
+
+    assert answer == {'action': 'none', 'reason': 'clients-unknown'}
+
+
+def test_status_installs_the_watch_timer_for_a_hotspot_enabled_before_it_existed(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    for unit in (hotspot['tmp'] / 'systemd').iterdir():
+        unit.unlink()
+    log_before = len(calls(hotspot))
+
+    call(hotspot, 'hotspot', 'status')
+
+    assert (hotspot['tmp'] / 'systemd' / 'phoniebox-hotspot-watch.timer').exists()
+    assert any(line.startswith('systemctl enable --now phoniebox-hotspot-watch.timer')
+               for line in calls(hotspot)[log_before:])
+
+
+def test_status_does_not_install_a_timer_for_a_disabled_hotspot(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    call(hotspot, 'hotspot', 'disable')
+    for unit in (hotspot['tmp'] / 'systemd').iterdir():
+        unit.unlink()
+
+    call(hotspot, 'hotspot', 'status')
+
+    assert not (hotspot['tmp'] / 'systemd' / 'phoniebox-hotspot-watch.timer').exists()

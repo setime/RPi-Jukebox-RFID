@@ -8,11 +8,13 @@ using the output device's API.
 """
 import importlib
 import logging
+import time
 import traceback
 
 import gpiozero.pins
 from gpiozero.pins.mock import MockFactory, MockPWMPin
 import components.gpio.gpioz.core.input_devices
+from components.gpio.gpioz.core import buttons
 import components.gpio.gpioz.plugin.connectivity
 
 import jukebox.plugs as plugin
@@ -23,6 +25,7 @@ from typing import (Dict, Any, Callable)
 import components
 import components.volume
 import components.rfid.reader
+from components.rfid import reader_settings
 from components.gpio.gpioz.core.mock import patch_mock_outputs_with_callback
 from misc import getattr_hierarchical
 from jukebox.callingback import CallbackHandler
@@ -30,6 +33,7 @@ from jukebox.callingback import CallbackHandler
 logger = logging.getLogger('jb.gpioz')
 cfg_main = jukebox.cfghandler.get_handler('jukebox')
 cfg_gpio = jukebox.cfghandler.get_handler('gpioz')
+cfg_rfid = jukebox.cfghandler.get_handler('rfid')
 
 
 #: List of all created output devices
@@ -294,6 +298,98 @@ def flash(name, on_time=1, off_time=1, n=1, *, fade_in_time=0, fade_out_time=0, 
     """
     get_output(name).flash(on_time=on_time, off_time=off_time, n=n, fade_in_time=fade_in_time, fade_out_time=fade_out_time,
                            tone=tone, color=color)
+
+
+# ---------------------------------------------------
+# Button settings for the Web App
+# ---------------------------------------------------
+_DEFAULT_GPIO_CONFIG = {'pin_factory': {'type': 'rpigpio.RPiGPIOFactory'}, 'output_devices': {}, 'input_devices': {}}
+
+
+def _gpio_config_file() -> str:
+    return cfg_main.setndefault('gpioz', 'config_file', value='../../shared/settings/gpioz.yaml')
+
+
+def _ensure_gpio_config_loaded():
+    """The GPIOZ config is only loaded when the plugin is enabled; load it for editing otherwise"""
+    if cfg_gpio.loaded_from is not None:
+        return
+    try:
+        jukebox.cfghandler.load_yaml(cfg_gpio, _gpio_config_file())
+    except FileNotFoundError:
+        cfg_gpio.config_dict(_DEFAULT_GPIO_CONFIG)
+        cfg_gpio.loaded_from = _gpio_config_file()
+
+
+def _blocked_pins() -> dict:
+    """GPIO pins the user cannot give to a button, with who uses them"""
+    blocked = buttons.pins_in_use(cfg_gpio.getn('input_devices', default={}),
+                                  cfg_gpio.getn('output_devices', default={}))
+    readers = cfg_rfid.getn('rfid', 'readers', default=None) or {}
+    blocked.update(buttons.reader_pins(readers, reader_settings.READER_TYPES))
+    return blocked
+
+
+@plugin.register
+def get_button_config():
+    """The push buttons configured for the Jukebox, the functions they can have and the pins they cannot use
+
+    Buttons the Web App cannot represent (e.g. rotary encoders) are listed as not editable and left untouched.
+    """
+    _ensure_gpio_config_loaded()
+    with cfg_gpio:
+        devices = buttons.describe_buttons(cfg_gpio.getn('input_devices', default={}))
+        blocked = _blocked_pins()
+    return {'enabled': bool(cfg_main.getn('gpioz', 'enable', default=False)),
+            'running': IS_ENABLED,
+            'buttons': devices,
+            'functions': list(buttons.FUNCTIONS),
+            'blocked': {str(pin): who for pin, who in blocked.items()}}
+
+
+@plugin.register
+def set_button_config(buttons_config):
+    """Store the push buttons (a list of ``{function, pin}``) and enable the GPIO plugin
+
+    Takes effect after the Jukebox service was restarted.
+    """
+    _ensure_gpio_config_loaded()
+    with cfg_gpio:
+        clean = buttons.validate_buttons(buttons_config, _blocked_pins())
+        input_cfg = cfg_gpio.setndefault('input_devices', value={})
+        buttons.apply_buttons(input_cfg, clean)
+        cfg_gpio.save(only_if_changed=True)
+    if clean and not cfg_main.getn('gpioz', 'enable', default=False):
+        cfg_main.setn('gpioz', 'enable', value=True)
+        cfg_main.save(only_if_changed=True)
+    logger.info(f"Button configuration changed: {[(b['function'], b['pin']) for b in clean]}")
+    return {'restart_required': True}
+
+
+@plugin.register
+def get_button_states(window=0.2):
+    """Which of the running push buttons are pressed, for testing them in the Web App
+
+    A button counts as pressed if it was pressed at any moment within :attr:`window` seconds, so short taps are
+    not missed between two calls. This only reads the buttons, it does not run their actions.
+
+    :param window: Time in seconds to watch the buttons, at most 0.5
+    """
+    if isinstance(window, bool) or not isinstance(window, (int, float)) or not 0 <= window <= 0.5:
+        raise ValueError('The window must be a number of seconds between 0 and 0.5')
+    watched = {name: device for name, device in input_devices.items() if hasattr(device, '_button')}
+    pressed = {name: False for name in watched}
+    deadline = time.monotonic() + window
+    while True:
+        for name, device in watched.items():
+            if device.value:
+                pressed[name] = True
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.01)
+    return {'running': IS_ENABLED,
+            'buttons': [{'name': name, 'pin': device.pin.number, 'pressed': pressed[name]}
+                        for name, device in watched.items()]}
 
 
 # ---------------------------------------------------

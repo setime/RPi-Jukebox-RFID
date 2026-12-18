@@ -39,6 +39,8 @@ MAX_PASSWORD_LENGTH = 128
 NM_DIR = Path(os.environ.get('PHONIEBOX_NM_DIR', '/etc/NetworkManager/system-connections'))
 NMCLI = os.environ.get('PHONIEBOX_NMCLI', 'nmcli')
 DNSMASQ = os.environ.get('PHONIEBOX_DNSMASQ', '/usr/sbin/dnsmasq')
+IW = os.environ.get('PHONIEBOX_IW', 'iw')
+SYSTEMD_DIR = Path(os.environ.get('PHONIEBOX_SYSTEMD_DIR', '/etc/systemd/system'))
 
 
 class HelperError(Exception):
@@ -283,8 +285,105 @@ def hotspot_read():
     }
 
 
+# While the hotspot is enabled, a timer lets the Pi leave a running hotspot again:
+# NetworkManager never does that on its own once an access point is up.
+WATCH_UNIT = 'phoniebox-hotspot-watch'
+WATCH_SERVICE = f"""[Unit]
+Description=Leave the Phoniebox hotspot when a known Wi-Fi network is back in range
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/phoniebox/apply-settings hotspot watch
+"""
+WATCH_TIMER = f"""[Unit]
+Description=Look for known Wi-Fi networks while the Phoniebox hotspot may be running
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
+"""
+
+
+def watch_install():
+    (SYSTEMD_DIR / f'{WATCH_UNIT}.service').write_text(WATCH_SERVICE)
+    (SYSTEMD_DIR / f'{WATCH_UNIT}.timer').write_text(WATCH_TIMER)
+    run('systemctl', 'daemon-reload')
+    run('systemctl', 'enable', '--now', f'{WATCH_UNIT}.timer')
+
+
+def watch_remove():
+    run('systemctl', 'disable', '--now', f'{WATCH_UNIT}.timer')
+
+
+def hotspot_clients(interface):
+    """Number of devices connected to the hotspot, or None when it cannot be told"""
+    try:
+        res = run(IW, 'dev', interface, 'station', 'dump')
+    except FileNotFoundError:
+        return None
+    if res.returncode != 0:
+        return None
+    return sum(1 for line in res.stdout.splitlines() if line.startswith('Station '))
+
+
+def known_wifi_networks():
+    """{ssid: connection name} of the saved client networks the Pi may join"""
+    known = {}
+    for path in sorted(NM_DIR.glob('*.nmconnection')):
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str
+        try:
+            parser.read_string(path.read_text())
+        except (configparser.Error, OSError):
+            continue
+        name = parser.get('connection', 'id', fallback='')
+        if (parser.get('connection', 'type', fallback='') != 'wifi' or name == HOTSPOT_NAME
+                or parser.get('connection', 'autoconnect', fallback='true') == 'false'
+                or parser.get('wifi', 'mode', fallback='infrastructure') != 'infrastructure'):
+            continue
+        ssid = parser.get('wifi', 'ssid', fallback='').replace('\\\\', '\\')
+        if ssid:
+            known[ssid] = name
+    return known
+
+
+def hotspot_watch():
+    """Leave a running hotspot for a saved Wi-Fi network that is back in range
+
+    Does nothing while a device is connected to the hotspot, so nobody is cut off.
+    """
+    stored = hotspot_read()
+    if stored is None or shutil.which(NMCLI) is None:
+        return {'action': 'none', 'reason': 'not-configured'}
+    active = nmcli('-t', '-f', 'NAME', 'connection', 'show', '--active').stdout.splitlines()
+    if HOTSPOT_NAME not in active:
+        return {'action': 'none', 'reason': 'inactive'}
+    interface = stored['interface'] or hotspot_wifi_interface()
+    clients = hotspot_clients(interface)
+    if clients != 0:
+        return {'action': 'none', 'reason': 'clients' if clients else 'clients-unknown'}
+    known = known_wifi_networks()
+    if not known:
+        return {'action': 'none', 'reason': 'no-known-networks'}
+    scan = nmcli('-t', '-f', 'SSID', 'device', 'wifi', 'list', 'ifname', interface, '--rescan', 'yes')
+    visible = {line.replace('\\:', ':') for line in scan.stdout.splitlines()}
+    for ssid, name in known.items():
+        if ssid in visible:
+            nmcli('connection', 'down', HOTSPOT_NAME)
+            joined = nmcli('connection', 'up', name)
+            return {'action': 'left-hotspot', 'network': ssid, 'connected': joined.returncode == 0}
+    return {'action': 'none', 'reason': 'not-in-range'}
+
+
 def hotspot_status():
     stored = hotspot_read()
+    # A hotspot enabled before the watch timer existed gets it on the next status check.
+    if stored and stored['enabled'] and not (SYSTEMD_DIR / f'{WATCH_UNIT}.timer').exists():
+        watch_install()
     available = shutil.which(NMCLI) is not None and Path(DNSMASQ).exists()
     active = False
     if available:
@@ -361,6 +460,7 @@ def hotspot_enable(ssid, password):
     res = nmcli('connection', 'reload')
     if res.returncode != 0:
         raise HelperError('NetworkManager could not load the hotspot.')
+    watch_install()
     return hotspot_status()
 
 
@@ -372,6 +472,7 @@ def hotspot_disable():
         path.chmod(0o600)
         nmcli('connection', 'reload')
         nmcli('connection', 'down', HOTSPOT_NAME)
+    watch_remove()
     return hotspot_status()
 
 
@@ -570,6 +671,9 @@ def dispatch(argv, stdin):
         return interface_enable(argv[2])
     if argv == ['hotspot', 'status']:
         return hotspot_status()
+    if argv == ['hotspot', 'watch']:
+        # Called by the systemd timer as root, not through sudo
+        return hotspot_watch()
     if argv == ['hotspot', 'disable']:
         return hotspot_disable()
     if argv == ['hotspot', 'enable']:

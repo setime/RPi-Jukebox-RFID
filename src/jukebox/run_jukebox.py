@@ -11,12 +11,31 @@ For debugging, it is usually desirable to run the Jukebox directly from the cons
 as service. This gives direct logging info in the console and allows changing command line parameters.
 See [Troubleshooting](../../builders/troubleshooting.md).
 """
+import os
 import os.path
 import argparse
 import logging
 import logging.config
 import jukebox.daemon
 import misc.loggingext
+
+
+def _import_lgpio_keep_cwd():
+    """Import lgpio without letting it change the working directory
+
+    lgpio (used by gpiozero and the RC522 reader) does a chdir() to LG_WD when it is first imported. The Jukebox
+    resolves its configuration and resource paths relative to the working directory, so restore it afterwards.
+    """
+    cwd = os.getcwd()
+    try:
+        import lgpio  # noqa: F401
+    except ImportError:
+        pass
+    finally:
+        os.chdir(cwd)
+
+
+_import_lgpio_keep_cwd()
 
 
 def main():

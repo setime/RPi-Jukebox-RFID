@@ -36,8 +36,10 @@ const Volume = () => {
     request('toggleMuteVolume', { mute: !volumeMute });
   };
 
-  const updateVolume = () => {
-    request('setVolume', { volume: _volume });
+  // Use the value MUI hands over: for clicks and key presses, change and commit
+  // fire in the same event, so the `_volume` state is still the previous value.
+  const updateVolume = (event, committedVolume) => {
+    request('setVolume', { volume: Math.min(committedVolume, maxVolume) });
     // Delay the next command to avoid jumping slide control
     setTimeout(() => setIsChangingVolume(false), 500);
   }

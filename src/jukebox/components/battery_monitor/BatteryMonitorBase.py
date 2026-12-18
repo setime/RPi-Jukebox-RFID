@@ -73,6 +73,9 @@ def interpolate(cc, input):
 class BattmonBase():
     '''Battery Monitor base class '''
 
+    #: Optional {mV: percent} curve for drivers that need a different one
+    SOC_CURVE = None
+
     def __init__(self, cfg, logger):
         self._logger = logger
         self.batt_status = {}
@@ -85,12 +88,12 @@ class BattmonBase():
 
         self.init_batt_mon_hw(num, denom)
 
-        self.soc_cc = {3000: 0,
-                       3200: 5,
-                       3500: 20,
-                       3900: 90,
-                       4000: 95,
-                       4200: 100}
+        self.soc_cc = self.SOC_CURVE or {3000: 0,
+                                         3200: 5,
+                                         3500: 20,
+                                         3900: 90,
+                                         4000: 95,
+                                         4200: 100}
 
         self.ok_voltage = 3400
         self.warning_voltage = 3300
@@ -114,6 +117,17 @@ class BattmonBase():
     def get_batt_voltage(self):
         self._logger.error("get_batt_voltage shall be overwritten")
 
+    def get_charging(self, batt_voltage_mV, batt_voltage_mV_slow):
+        '''Whether the battery is charging; drivers with a charger IC override this
+
+        The default guesses from the voltage trend.
+        '''
+        return 0 if (batt_voltage_mV - batt_voltage_mV_slow) < 0 else 1
+
+    def get_extra_status(self):
+        '''Additional fields to publish with the status; drivers may override'''
+        return {}
+
     @plugs.tag
     def get_batt_status(self):
         return (self.batt_status)
@@ -126,10 +140,7 @@ class BattmonBase():
 
         soc = int(interpolate(self.soc_cc, batt_voltage_mV))
 
-        if (batt_voltage_mV - batt_voltage_mV_slow) < 0:
-            charging = 0
-        else:
-            charging = 1
+        charging = self.get_charging(batt_voltage_mV, batt_voltage_mV_slow)
 
         if (batt_voltage_mV < self.shutdown_voltage):
             self._logger.warning(f"Shutdown due to low Battery: {soc}%, Batt Voltage: {batt_voltage_mV}mV")
@@ -147,5 +158,6 @@ class BattmonBase():
         self.batt_status['soc'] = soc
         self.batt_status['charging'] = charging
         self.batt_status['voltage'] = batt_voltage_mV
+        self.batt_status.update(self.get_extra_status())
 
         jukebox.publishing.get_publisher().send('batt_status', self.batt_status)

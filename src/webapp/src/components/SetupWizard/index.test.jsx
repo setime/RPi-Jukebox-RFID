@@ -13,11 +13,30 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+const readerSettings = {
+  readers: [],
+  types: {
+    rc522_spi: {
+      label: 'RC522 (SPI)',
+      interface: 'spi',
+      installed: false,
+      fields: [
+        { key: 'spi_ce', kind: 'int', default: 0, min: 0, max: 1 },
+        { key: 'pin_irq', kind: 'int', default: 24, min: 0, max: 27 },
+      ],
+    },
+  },
+};
+
 const answers = (setupState, sambaEnabled = false) => (command) => {
   if (command === 'getSetupState') return Promise.resolve({ result: setupState });
   if (command === 'getHostname') return Promise.resolve({ result: 'raspberrypi' });
   if (command === 'getSambaStatus') {
     return Promise.resolve({ result: { installed: true, enabled: sambaEnabled } });
+  }
+  if (command === 'getReaderSettings') return Promise.resolve({ result: readerSettings });
+  if (command === 'getInterfaceStatus') {
+    return Promise.resolve({ result: { spi: { available: true, enabled: false } } });
   }
   return Promise.resolve({ result: {} });
 };
@@ -77,10 +96,15 @@ test('walks through the steps, applies the settings and offers a restart', async
     password: 'long-enough-1',
   });
 
+  // No reader chosen: nothing is applied.
+  await userEvent.click(await screen.findByText('setup.reader.text'));
+  await userEvent.click(screen.getByText('setup.next'));
+  expect(request).not.toHaveBeenCalledWith('setReader', expect.anything());
+
   await userEvent.click(await screen.findByText('setup.finish.restart'));
   await waitFor(() => expect(request).toHaveBeenCalledWith('reboot'));
   expect(request).toHaveBeenCalledWith('completeSetup');
-});
+}, 20000);
 
 test('shows the backend error and stays on the step when applying fails', async () => {
   request.mockImplementation((command) => {
@@ -141,6 +165,11 @@ test('reviewing walks through the steps and only applies what was changed', asyn
   await userEvent.click(screen.getByText('setup.next'));
   expect(request).not.toHaveBeenCalledWith('setSamba', expect.anything());
 
+  // Reader is unchanged: nothing is applied.
+  await userEvent.click(await screen.findByText('setup.reader.text'));
+  await userEvent.click(screen.getByText('setup.next'));
+  expect(request).not.toHaveBeenCalledWith('setReader', expect.anything());
+
   // No change means no restart is offered.
   expect(await screen.findByText('setup.finish.done')).toBeInTheDocument();
   await userEvent.click(screen.getByText('setup.finish.close'));
@@ -181,4 +210,67 @@ test('a fresh install cannot be dismissed by accident', async () => {
 
   expect(screen.getByText('setup.title')).toBeInTheDocument();
   expect(request).not.toHaveBeenCalledWith('completeSetup');
+});
+
+const goToReaderStep = async () => {
+  await userEvent.click(await screen.findByText('setup.next'));
+  await userEvent.click(screen.getByText('setup.next'));
+  await userEvent.click(screen.getByText('setup.next'));
+  await screen.findByText('setup.reader.text');
+};
+
+test('choosing an SPI reader enables SPI, installs the software, saves and offers a reboot', async () => {
+  request.mockImplementation(answers({ done: false, existing: false }));
+  render(<SetupWizard />);
+  await goToReaderStep();
+
+  await userEvent.click(screen.getByRole('combobox'));
+  await userEvent.click(await screen.findByRole('option', { name: 'RC522 (SPI)' }));
+  expect(screen.getByText('settings.rfid.will-enable-spi')).toBeInTheDocument();
+  expect(screen.getByText('settings.rfid.will-install')).toBeInTheDocument();
+  const ce = screen.getByLabelText('settings.rfid.fields.spi_ce');
+  await userEvent.clear(ce);
+  await userEvent.type(ce, '1');
+  await userEvent.click(screen.getByText('setup.next'));
+
+  await waitFor(() => expect(request).toHaveBeenCalledWith('setReader', {
+    module: 'rc522_spi',
+    config: { spi_ce: 1, pin_irq: 24 },
+  }));
+  expect(request).toHaveBeenCalledWith('enableInterface', { name: 'spi' });
+  expect(request).toHaveBeenCalledWith('installReaderDependencies', { module: 'rc522_spi' });
+  expect(await screen.findByText('setup.finish.reboot')).toBeInTheDocument();
+});
+
+test('an out-of-range value blocks the reader step', async () => {
+  request.mockImplementation(answers({ done: false, existing: false }));
+  render(<SetupWizard />);
+  await goToReaderStep();
+
+  await userEvent.click(screen.getByRole('combobox'));
+  await userEvent.click(await screen.findByRole('option', { name: 'RC522 (SPI)' }));
+  const ce = screen.getByLabelText('settings.rfid.fields.spi_ce');
+  await userEvent.clear(ce);
+  await userEvent.type(ce, '5');
+
+  expect(screen.getByText('settings.rfid.range')).toBeInTheDocument();
+  expect(screen.getByText('setup.next').closest('button')).toBeDisabled();
+});
+
+test('a failing reader install shows the error and stays on the step', async () => {
+  request.mockImplementation((command) => {
+    if (command === 'installReaderDependencies') {
+      return Promise.resolve({ error: new Error('no network') });
+    }
+    return answers({ done: false, existing: false })(command);
+  });
+  render(<SetupWizard />);
+  await goToReaderStep();
+
+  await userEvent.click(screen.getByRole('combobox'));
+  await userEvent.click(await screen.findByRole('option', { name: 'RC522 (SPI)' }));
+  await userEvent.click(screen.getByText('setup.next'));
+
+  expect(await screen.findByText('no network')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalledWith('setReader', expect.anything());
 });

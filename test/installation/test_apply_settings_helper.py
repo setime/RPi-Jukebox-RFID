@@ -214,3 +214,50 @@ def test_every_dispatched_action_is_allowed_by_sudoers():
                        ('hostname', 'set')):
         assert f"'{noun}'" in source and f"'{verb}'" in source
         assert f'apply-settings {noun} {verb}' in text
+
+
+@pytest.fixture
+def raspi(sandbox):
+    shim = sandbox['tmp'] / 'bin' / 'raspi-config'
+    shim.write_text('#!/bin/sh\n'
+                    'echo "raspi-config $*" >> "$SHIM_LOG"\n'
+                    'case "$2" in\n'
+                    '  get_spi) echo 0 ;;\n'
+                    '  get_i2c) echo 1 ;;\n'
+                    '  get_serial_hw) echo 1 ;;\n'
+                    'esac\n')
+    shim.chmod(0o755)
+    return sandbox
+
+
+def test_interface_status_reports_each_interface(raspi):
+    _, answer = call(raspi, 'interface', 'status')
+    assert answer['result'] == {'spi': {'available': True, 'enabled': True},
+                                'i2c': {'available': True, 'enabled': False},
+                                'serial': {'available': True, 'enabled': False}}
+
+
+def test_interface_enable_runs_the_raspi_config_commands(raspi):
+    _, answer = call(raspi, 'interface', 'enable', 'serial')
+    assert answer['result']['reboot_required'] is True
+    log = calls(raspi)
+    assert 'raspi-config nonint do_serial_cons 1' in log
+    assert 'raspi-config nonint do_serial_hw 0' in log
+
+
+def test_interface_enable_rejects_unknown_names(raspi):
+    result, answer = call(raspi, 'interface', 'enable', 'spi; id')
+    assert result.returncode == 2 and 'error' in answer
+    assert not any('do_' in line for line in calls(raspi))
+
+
+def test_interface_without_raspi_config_is_reported_unavailable(sandbox):
+    _, answer = call(sandbox, 'interface', 'status', PHONIEBOX_RASPI_CONFIG='/nonexistent/raspi-config')
+    assert answer['result']['spi'] == {'available': False, 'enabled': False}
+
+
+def test_sudoers_allows_exactly_the_interface_actions():
+    text = SUDOERS.read_text()
+    for action in ('interface status', 'interface enable spi',
+                   'interface enable i2c', 'interface enable serial'):
+        assert f'/usr/lib/phoniebox/apply-settings {action}' in text

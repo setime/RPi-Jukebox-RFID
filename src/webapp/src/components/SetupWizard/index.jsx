@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 
 import request from '../../utils/request';
+import { ReaderFields, isConfigValid, useReaderSettings } from '../RfidReader';
 import {
   MIN_SAMBA_PASSWORD_LENGTH,
   isValidHostname,
@@ -28,7 +29,7 @@ import {
 } from './validation';
 
 const LANGUAGES = { en: 'English', de: 'Deutsch' };
-const STEPS = ['welcome', 'name', 'sharing', 'finish'];
+const STEPS = ['welcome', 'name', 'sharing', 'reader', 'finish'];
 
 const SetupWizard = () => {
   const { t, i18n } = useTranslation();
@@ -40,6 +41,8 @@ const SetupWizard = () => {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState(null);
   const [needsReboot, setNeedsReboot] = useState(false);
+  const [needsRestart, setNeedsRestart] = useState(false);
+  const reader = useReaderSettings();
   // An existing configuration is only touched after the user chose to review it.
   const [hasExisting, setHasExisting] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -118,12 +121,25 @@ const SetupWizard = () => {
       }
     }
 
+    if (name === 'reader' && reader.isDirty) {
+      setIsBusy(true);
+      const { error: readerError, rebootRequired } = await reader.save();
+      setIsBusy(false);
+      if (readerError) {
+        setError(readerError);
+        return;
+      }
+      if (rebootRequired) setNeedsReboot(true);
+      else setNeedsRestart(true);
+    }
+
     setStep(step + 1);
   };
 
   const canContinue = () => {
     if (isBusy) return false;
     if (STEPS[step] === 'name') return isValidHostname(hostname);
+    if (STEPS[step] === 'reader') return !reader.isLoading && isConfigValid(reader);
     if (STEPS[step] === 'sharing' && sambaEnabled) {
       // A running share keeps its password unless a new one is typed.
       return sambaWasEnabled && sambaPassword === '' ? true : isValidSambaPassword(sambaPassword);
@@ -134,7 +150,7 @@ const SetupWizard = () => {
   const reboot = async () => {
     setIsBusy(true);
     await request('completeSetup');
-    await request('reboot');
+    await request(needsReboot ? 'reboot' : 'restartService');
   };
 
   const isLastStep = step === STEPS.length - 1;
@@ -219,9 +235,20 @@ const SetupWizard = () => {
           </Box>
         )}
 
+        {!showExistingQuestion && STEPS[step] === 'reader' && (
+          <Box>
+            <DialogContentText sx={{ marginBottom: 2 }}>{t('setup.reader.text')}</DialogContentText>
+            {reader.loadError
+              ? <Alert severity="error">{reader.loadError}</Alert>
+              : <ReaderFields settings={reader} disabled={isBusy} />}
+          </Box>
+        )}
+
         {!showExistingQuestion && STEPS[step] === 'finish' && (
           <DialogContentText>
-            {needsReboot ? t('setup.finish.reboot') : t('setup.finish.done')}
+            {needsReboot && t('setup.finish.reboot')}
+            {!needsReboot && needsRestart && t('setup.finish.restart-service')}
+            {!needsReboot && !needsRestart && t('setup.finish.done')}
           </DialogContentText>
         )}
       </DialogContent>
@@ -245,10 +272,10 @@ const SetupWizard = () => {
             {t('setup.next')}
           </Button>
         )}
-        {!showExistingQuestion && isLastStep && !needsReboot && (
+        {!showExistingQuestion && isLastStep && !needsReboot && !needsRestart && (
           <Button variant="contained" onClick={finish} disabled={isBusy}>{t('setup.finish.close')}</Button>
         )}
-        {!showExistingQuestion && isLastStep && needsReboot && (
+        {!showExistingQuestion && isLastStep && (needsReboot || needsRestart) && (
           <>
             <Button onClick={finish} disabled={isBusy}>{t('setup.finish.later')}</Button>
             <Button variant="contained" onClick={reboot} disabled={isBusy}>{t('setup.finish.restart')}</Button>

@@ -461,3 +461,20 @@ def test_nginx_config_makes_browsers_revalidate_translations(setup):
     text = setup.module.render_nginx(ipv6=True)
     block = text.split('location /locales/', 1)[1].split('}', 1)[0]
     assert 'Cache-Control "no-cache"' in block
+
+
+def test_hardware_groups_are_added_when_they_exist(setup):
+    def fake_run(*cmd, user=None, check=True, env=None):
+        setup.calls.append({'cmd': cmd, 'user': user, 'env': env})
+        code = 0 if cmd[:3] != ('getent', 'group', 'i2c') else 2
+        return types.SimpleNamespace(returncode=code, stdout='', stderr='')
+    setup.module.run = fake_run
+
+    setup.module.ensure_hardware_groups(setup.user)
+
+    cmds = commands(setup)
+    me = setup.user.pw_name
+    assert f'usermod -aG spi {me}' in cmds
+    assert f'usermod -aG gpio {me}' in cmds
+    assert f'usermod -aG dialout {me}' in cmds
+    assert f'usermod -aG i2c {me}' not in cmds

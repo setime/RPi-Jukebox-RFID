@@ -413,7 +413,42 @@
       "battery": {
         "title": "Battery",
         "charging": "Battery is charging",
-        "not-charging": "Battery is not charging"
+        "not-charging": "Battery is not charging",
+        "voltage": "Battery voltage",
+        "input": "Power input",
+        "on-battery": "Running on battery",
+        "charge-current": "Charge current",
+        "temperature": "Battery temperature",
+        "states": {
+          "not-charging": "Not charging",
+          "pre-charge": "Pre-charging",
+          "fast-charge": "Charging",
+          "done": "Charge complete"
+        },
+        "sources": {
+          "none": "none",
+          "usb-sdp": "USB",
+          "usb-cdp": "USB charging port",
+          "usb-dcp": "USB charger",
+          "hv-dcp": "fast charger",
+          "unknown-adapter": "adapter",
+          "non-standard-adapter": "adapter",
+          "otg": "OTG"
+        },
+        "ntc": {
+          "warm": "warm",
+          "cool": "cool",
+          "cold": "too cold",
+          "hot": "too hot"
+        },
+        "faults": {
+          "watchdog": "Charger watchdog expired",
+          "boost": "Boost converter fault",
+          "input": "Input power fault",
+          "thermal-shutdown": "Charger overheated",
+          "safety-timer": "Charge safety timer expired",
+          "battery-overvoltage": "Battery overvoltage"
+        }
       },
       "cpu-temp": {
         "label": "CPU Temperature",
@@ -447,6 +482,46 @@
     },
     "systemcontrols": {
       "title": "System Controls"
+    },
+    "rfid": {
+      "title": "Card reader",
+      "reader": "Reader type",
+      "none": "No reader",
+      "apply": "Apply",
+      "applying": "Applying…",
+      "restart-now": "Restart now",
+      "reboot-now": "Reboot now",
+      "saved-restart": "Saved. Restart the Jukebox service to use the new reader.",
+      "saved-reboot": "Saved. Reboot the device to activate the reader interface.",
+      "range": "Enter a number from {{min}} to {{max}}.",
+      "no-options": "This reader needs no further settings.",
+      "will-install": "The reader software will be installed when you apply. This needs an internet connection and may take a minute.",
+      "will-enable-spi": "The SPI interface will be enabled when you apply. A reboot is needed afterwards.",
+      "will-enable-i2c": "The I2C interface will be enabled when you apply. A reboot is needed afterwards.",
+      "will-enable-serial": "The serial port will be enabled (and the login console on it disabled) when you apply. A reboot is needed afterwards.",
+      "error-load": "Could not load the reader settings.",
+      "error-save": "Could not save the reader settings.",
+      "error-install": "Could not install the reader software. Check the internet connection.",
+      "error-interface": "Could not enable the hardware interface.",
+      "fields": {
+        "spi_bus": "SPI bus",
+        "spi_ce": "SPI chip select (CE0/CE1)",
+        "pin_irq": "IRQ pin (GPIO)",
+        "pin_rst": "Reset pin (GPIO)",
+        "antenna_gain": "Antenna gain",
+        "mode_legacy": "4-byte legacy card IDs",
+        "i2c_bus": "I2C bus",
+        "i2c_address": "I2C address (decimal)",
+        "device": "Serial device",
+        "baudrate": "Baud rate",
+        "number_format": "Card ID format"
+      },
+      "hints": {
+        "pin_irq": "BCM numbering. 0 turns interrupts off (polling uses a lot of CPU).",
+        "pin_rst": "BCM numbering. 0 disables the reset pin; then tie RST high.",
+        "mode_legacy": "Only for existing card collections registered with older versions.",
+        "i2c_address": "The default 40 is 0x28."
+      }
     }
   },
   "setup": {
@@ -459,7 +534,8 @@
       "welcome": "Welcome",
       "name": "Name",
       "sharing": "Sharing",
-      "finish": "Finish"
+      "finish": "Finish",
+      "reader": "Reader"
     },
     "welcome": {
       "text": "Welcome! A few quick questions get your Phoniebox ready. You can change everything later in the settings.",
@@ -479,12 +555,16 @@
       "reboot": "All set! Restart now to apply the new device name. You can change everything later on the settings page.",
       "close": "Close",
       "later": "Later",
-      "restart": "Restart now"
+      "restart": "Restart now",
+      "restart-service": "All set! Restart now to activate the card reader. You can change everything later on the settings page."
     },
     "existing": {
       "text": "An existing configuration was found. Do you want to change anything? If you keep it, nothing is modified.",
       "keep": "Keep current settings",
       "review": "Review settings"
+    },
+    "reader": {
+      "text": "Do you use an RFID card reader? Choose it here, or skip with \"No reader\" and set it up later in the settings."
     }
   }
 }

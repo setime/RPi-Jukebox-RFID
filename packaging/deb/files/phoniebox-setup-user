@@ -33,6 +33,8 @@ OS_RELEASE = Path('/etc/os-release')
 SUPPORTED_BOARD = re.compile(
     r'Raspberry Pi (Zero 2|3|4|5|400|500|Compute Module [345])', re.IGNORECASE)
 SUPPORTED_CODENAMES = ('bookworm', 'trixie')
+# Groups that own the SPI, GPIO, I2C and serial device nodes RFID readers use
+HARDWARE_GROUPS = ('spi', 'gpio', 'i2c', 'dialout')
 USER_UNITS = ('mpd.socket', 'mpd.service', 'jukebox-daemon.service')
 
 
@@ -128,6 +130,19 @@ def make_user_dir(path, user, stop_at):
     for directory in reversed(missing):
         directory.mkdir(mode=0o755)
         chown_user(directory, user)
+
+
+def ensure_hardware_groups(user):
+    """Let the user open the device nodes of RFID readers (SPI, GPIO, I2C, UART).
+
+    Groups missing on this system are skipped; a user on Raspberry Pi OS is
+    normally a member already. The services pick the change up on their next
+    start, which setup_services performs afterwards.
+    """
+    for group in HARDWARE_GROUPS:
+        if run('getent', 'group', group, check=False).returncode != 0:
+            continue
+        run('usermod', '-aG', group, user.pw_name, check=False)
 
 
 def prepare_state(user):
@@ -345,6 +360,7 @@ def main(argv=None, environ=None):
     log(f'Setting up Phoniebox for {user.pw_name}')
     shared = prepare_state(user)
     python = sync_python(user)
+    ensure_hardware_groups(user)
     mark_existing_install(user, shared)
     migrate_settings(user, python, shared)
     setup_mpd(user, shared)

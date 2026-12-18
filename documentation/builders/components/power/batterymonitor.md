@@ -54,6 +54,40 @@ The script in [src/jukebox/components/battery_monitor/batt_mon_i2c_ina219/\_\_in
              ===                  ===             ===
 ```
 
+## Battery Monitor based on a BQ25895 charger
+
+Many battery and UPS HATs use the TI BQ25895 charger IC (I2C address `0x6A`).
+Besides the battery voltage it reports whether the battery is charging, what
+powers the system, the charge current, the battery temperature state and
+faults. The settings page shows all of this in the system status card.
+
+The driver in
+[src/jukebox/components/battery_monitor/batt_mon_i2c_bq25895/\_\_init\_\_.py](../../../../src/jukebox/components/battery_monitor/batt_mon_i2c_bq25895/__init__.py)
+talks to the chip through the kernel's `/dev/i2c-N` interface, so no extra
+Python package is required. Enable I2C (for example with `raspi-config`) and
+make sure the Phoniebox user is in the `i2c` group. Check that the chip answers
+with `i2cdetect -y 1`.
+
+```yaml
+modules:
+  named:
+    battmon: battery_monitor.batt_mon_i2c_bq25895
+battmon:
+  bq25895:
+    bus: 1
+    address: 0x6A
+  warning_action:
+  all_clear_action:
+```
+
+Restart the Jukebox service afterwards. The percentage is estimated from the
+battery voltage with a rough single-cell LiPo/Li-ion curve; it is only
+meaningful with low load and while not charging.
+
+On every reading the driver follows the vendor procedure: it sets the minimum
+system voltage to 3.0 V (so the monitor keeps working on battery alone), resets
+the charger watchdog and triggers a one-shot ADC conversion.
+
 ## Configuration example
 
 The battery monitoring is configured in the jukebox.yml file.

@@ -271,6 +271,33 @@ const commands = {
     plugin: 'set_samba',
     argKeys: ['enabled', 'password'],
   },
+  restartService: {
+    _package: 'host',
+    plugin: 'restart_service',
+  },
+  getInterfaceStatus: {
+    _package: 'host',
+    plugin: 'get_interface_status',
+  },
+  enableInterface: {
+    _package: 'host',
+    plugin: 'enable_interface',
+    argKeys: ['name'],
+  },
+  getReaderSettings: {
+    _package: 'rfid',
+    plugin: 'get_reader_settings',
+  },
+  setReader: {
+    _package: 'rfid',
+    plugin: 'set_reader',
+    argKeys: ['module', 'config'],
+  },
+  installReaderDependencies: {
+    _package: 'rfid',
+    plugin: 'install_reader_dependencies',
+    argKeys: ['module'],
+  },
   getHostname: {
     _package: 'host',
     plugin: 'get_hostname',

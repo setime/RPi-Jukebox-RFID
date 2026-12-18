@@ -413,7 +413,42 @@
       "battery": {
         "title": "Batterieladung",
         "charging": "Batterie wird geladen",
-        "not-charging": "Batterie wird nicht geladen"
+        "not-charging": "Batterie wird nicht geladen",
+        "voltage": "Batteriespannung",
+        "input": "Stromversorgung",
+        "on-battery": "Batteriebetrieb",
+        "charge-current": "Ladestrom",
+        "temperature": "Batterietemperatur",
+        "states": {
+          "not-charging": "Wird nicht geladen",
+          "pre-charge": "Vorladen",
+          "fast-charge": "Wird geladen",
+          "done": "Vollständig geladen"
+        },
+        "sources": {
+          "none": "keine",
+          "usb-sdp": "USB",
+          "usb-cdp": "USB-Ladeanschluss",
+          "usb-dcp": "USB-Ladegerät",
+          "hv-dcp": "Schnellladegerät",
+          "unknown-adapter": "Netzteil",
+          "non-standard-adapter": "Netzteil",
+          "otg": "OTG"
+        },
+        "ntc": {
+          "warm": "warm",
+          "cool": "kühl",
+          "cold": "zu kalt",
+          "hot": "zu heiß"
+        },
+        "faults": {
+          "watchdog": "Ladegerät-Watchdog abgelaufen",
+          "boost": "Fehler im Aufwärtswandler",
+          "input": "Fehler an der Stromversorgung",
+          "thermal-shutdown": "Ladegerät überhitzt",
+          "safety-timer": "Sicherheitstimer der Ladung abgelaufen",
+          "battery-overvoltage": "Überspannung an der Batterie"
+        }
       },
       "cpu-temp": {
         "label": "CPU Temperatur",
@@ -445,6 +480,46 @@
     },
     "systemcontrols": {
       "title": "Systemsteuerung"
+    },
+    "rfid": {
+      "title": "Kartenleser",
+      "reader": "Lesertyp",
+      "none": "Kein Leser",
+      "apply": "Übernehmen",
+      "applying": "Wird übernommen…",
+      "restart-now": "Jetzt neu starten",
+      "reboot-now": "Jetzt neu booten",
+      "saved-restart": "Gespeichert. Starte den Jukebox-Dienst neu, um den neuen Leser zu nutzen.",
+      "saved-reboot": "Gespeichert. Starte das Gerät neu, um die Schnittstelle des Lesers zu aktivieren.",
+      "range": "Zahl von {{min}} bis {{max}} eingeben.",
+      "no-options": "Dieser Leser braucht keine weiteren Einstellungen.",
+      "will-install": "Die Leser-Software wird beim Übernehmen installiert. Dafür ist eine Internetverbindung nötig; es kann eine Minute dauern.",
+      "will-enable-spi": "Die SPI-Schnittstelle wird beim Übernehmen aktiviert. Danach ist ein Neustart nötig.",
+      "will-enable-i2c": "Die I2C-Schnittstelle wird beim Übernehmen aktiviert. Danach ist ein Neustart nötig.",
+      "will-enable-serial": "Die serielle Schnittstelle wird aktiviert (die Login-Konsole darauf wird deaktiviert). Danach ist ein Neustart nötig.",
+      "error-load": "Die Leser-Einstellungen konnten nicht geladen werden.",
+      "error-save": "Die Leser-Einstellungen konnten nicht gespeichert werden.",
+      "error-install": "Die Leser-Software konnte nicht installiert werden. Prüfe die Internetverbindung.",
+      "error-interface": "Die Hardware-Schnittstelle konnte nicht aktiviert werden.",
+      "fields": {
+        "spi_bus": "SPI-Bus",
+        "spi_ce": "SPI Chip-Select (CE0/CE1)",
+        "pin_irq": "IRQ-Pin (GPIO)",
+        "pin_rst": "Reset-Pin (GPIO)",
+        "antenna_gain": "Antennenverstärkung",
+        "mode_legacy": "4-Byte-Karten-IDs (Legacy)",
+        "i2c_bus": "I2C-Bus",
+        "i2c_address": "I2C-Adresse (dezimal)",
+        "device": "Serielles Gerät",
+        "baudrate": "Baudrate",
+        "number_format": "Format der Karten-ID"
+      },
+      "hints": {
+        "pin_irq": "BCM-Nummerierung. 0 schaltet Interrupts aus (Polling braucht viel CPU).",
+        "pin_rst": "BCM-Nummerierung. 0 deaktiviert den Reset-Pin; dann RST auf HIGH legen.",
+        "mode_legacy": "Nur für vorhandene Kartensammlungen, die mit älteren Versionen angelegt wurden.",
+        "i2c_address": "Der Standardwert 40 entspricht 0x28."
+      }
     }
   },
   "setup": {
@@ -457,7 +532,8 @@
       "welcome": "Willkommen",
       "name": "Name",
       "sharing": "Freigabe",
-      "finish": "Fertig"
+      "finish": "Fertig",
+      "reader": "Leser"
     },
     "welcome": {
       "text": "Willkommen! Ein paar kurze Fragen machen deine Phoniebox startklar. Alles kannst du später in den Einstellungen ändern.",
@@ -477,12 +553,16 @@
       "reboot": "Fertig! Starte jetzt neu, um den neuen Gerätenamen zu übernehmen. Alles kannst du später in den Einstellungen ändern.",
       "close": "Schließen",
       "later": "Später",
-      "restart": "Jetzt neu starten"
+      "restart": "Jetzt neu starten",
+      "restart-service": "Fertig! Starte jetzt neu, um den Kartenleser zu aktivieren. Alles lässt sich später in den Einstellungen ändern."
     },
     "existing": {
       "text": "Es wurde eine bestehende Konfiguration gefunden. Möchtest du etwas ändern? Wenn du sie behältst, wird nichts verändert.",
       "keep": "Einstellungen behalten",
       "review": "Einstellungen prüfen"
+    },
+    "reader": {
+      "text": "Nutzt du einen RFID-Kartenleser? Wähle ihn hier aus oder überspringe mit „Kein Leser“ und richte ihn später in den Einstellungen ein."
     }
   }
 }

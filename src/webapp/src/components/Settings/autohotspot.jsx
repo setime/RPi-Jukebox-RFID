@@ -63,7 +63,7 @@ const SettingsAutoHotpot = () => {
         subheader={
           autohotspotStatus === 'not-installed' &&
           <>
-            {`⚠️ ${t('settings.autohotspot.not-installed')}`}
+            {t('settings.autohotspot.not-installed')}
             <Link
               href={helpUrl}
               target="_blank"

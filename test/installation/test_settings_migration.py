@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from ruamel.yaml import YAML
 
 from installation.migrate_settings import migrate_settings, restore_settings

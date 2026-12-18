@@ -7,10 +7,11 @@ Requires=mpd.service pipewire-pulse.service
 
 [Service]
 WorkingDirectory=%%INSTALLATION_PATH%%
-ExecStart=/bin/bash -c '%%INSTALLATION_PATH%%/run_jukebox.sh'
+ExecStart=%%INSTALLATION_PATH%%/run_jukebox.sh
 StandardOutput=inherit
 StandardError=inherit
 Restart=always
+RestartSec=3
 # ConditionUser=!root
 
 #  One of these sandbox settings prevents using sudo shutdown from inside the service

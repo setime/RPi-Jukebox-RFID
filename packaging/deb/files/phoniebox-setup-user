@@ -274,6 +274,11 @@ def render_nginx(ipv6=True):
 
 def setup_nginx(user):
     previous = NGINX_SITE.read_bytes() if NGINX_SITE.exists() else None
+    backup = NGINX_SITE.with_name(NGINX_SITE.name + '.before-phoniebox-package')
+    if previous is not None and not backup.exists() \
+            and previous != render_nginx(ipv6_available()).encode():
+        backup.write_bytes(previous)
+        log(f'Replacing the nginx default site (backup: {backup.name}).')
     NGINX_SITE.write_text(render_nginx(ipv6_available()))
     try:
         run('nginx', '-t')

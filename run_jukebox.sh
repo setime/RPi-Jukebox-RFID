@@ -27,4 +27,4 @@ fi
 export LG_WD="${LG_WD:-${XDG_RUNTIME_DIR:-/tmp}}"
 
 cd src/jukebox || { echo "Could not change directory"; exit 1; }
-python run_jukebox.py $@
+exec python run_jukebox.py "$@"

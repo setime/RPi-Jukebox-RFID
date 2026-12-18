@@ -105,10 +105,13 @@ players:
     library_file: ../../shared/settings/spotify_library.json
 rpc:
   tcp_port: 5555
+  # The RPC interface has no authentication; only expose it on trusted networks
+  bind_address: 127.0.0.1
 api:
   bind_address: 127.0.0.1
   port: 5556
 publishing:
+  bind_address: 127.0.0.1
   # Setting the port number to 0 disables external TCP publishing
   tcp_port: 5558
 rfid:

@@ -14,6 +14,7 @@ def dummy_decorator(fkt):
     return fkt
 
 
+_ORIGINAL_DECORATORS = {name: getattr(plugin, name) for name in ('register', 'initialize', 'atexit')}
 plugin.register = dummy_decorator
 plugin.initialize = dummy_decorator
 plugin.atexit = dummy_decorator
@@ -21,11 +22,21 @@ plugin.atexit = dummy_decorator
 # Mock the jukebox.publishing module to prevent issues with zmq
 # which is currently hard to install(see issue #2050)
 # and not installed properly for CI
+_MISSING = object()
+_ORIGINAL_PUBLISHING = sys.modules.get('jukebox.publishing', _MISSING)
 sys.modules['jukebox.publishing'] = MagicMock()
 
 # Import uses the patched decorators
 from components.controls.event_devices import _input_devices_to_key_mapping  # noqa: E402
 from components.controls.event_devices import parse_device_config  # noqa: E402
+
+# Undo the global patching so that it does not leak into other test modules
+for _name, _original in _ORIGINAL_DECORATORS.items():
+    setattr(plugin, _name, _original)
+if _ORIGINAL_PUBLISHING is _MISSING:
+    del sys.modules['jukebox.publishing']
+else:
+    sys.modules['jukebox.publishing'] = _ORIGINAL_PUBLISHING
 
 
 class TestInputDevicesToKeyMapping(unittest.TestCase):

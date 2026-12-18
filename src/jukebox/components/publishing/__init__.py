@@ -32,7 +32,9 @@ def republish(topic=None):
 def initialize():
     global _PUBLISH_SERVER_THREAD
     tcp_port = cfg.setndefault('publishing', 'tcp_port', value=5558)
-    _PUBLISH_SERVER_THREAD = pub.server.PublishServer(tcp_port=tcp_port)
+    _PUBLISH_SERVER_THREAD = pub.server.PublishServer(
+        tcp_port=tcp_port,
+        bind_address=cfg.setndefault('publishing', 'bind_address', value='127.0.0.1'))
     _PUBLISH_SERVER_THREAD.start()
     pub.get_publisher().send('core.welcome', 'Welcome! Let the sound begin')
     pub.get_publisher().send('core.version', jukebox.version())

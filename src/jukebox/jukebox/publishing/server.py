@@ -187,7 +187,7 @@ class PublishServer(threading.Thread):
 
     The code is structures using a [Reactor Pattern](https://zguide.zeromq.org/docs/chapter5/#Using-a-Reactor)
     """
-    def __init__(self, tcp_port):
+    def __init__(self, tcp_port, bind_address='127.0.0.1'):
         super().__init__(name='PubServer')
         self.daemon = True
         self.ctx = zmq.Context.instance()
@@ -200,7 +200,7 @@ class PublishServer(threading.Thread):
 
         self.backend.bind("inproc://PublisherToProxy")
         if tcp_port:
-            self.backend.bind(f"tcp://*:{tcp_port}")
+            self.backend.bind(f"tcp://{bind_address}:{tcp_port}")
 
         if not tcp_port:
             logger.warning("TCP publishing is disabled; only inproc publishing is available")

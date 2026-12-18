@@ -8,6 +8,31 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
 
+def _write_atomically(yaml, data, config_file: Path) -> None:
+    mode = config_file.stat().st_mode & 0o777 if config_file.exists() else 0o644
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=config_file.parent, delete=False
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            yaml.dump(data, temporary_file)
+        os.chmod(temporary_path, mode)
+        os.replace(temporary_path, config_file)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
+def _append_readers(readers: dict, new_readers: dict) -> None:
+    next_reader_number = 0
+    for reader in new_readers.values():
+        while f"read_{next_reader_number:02d}" in readers:
+            next_reader_number += 1
+        readers[f"read_{next_reader_number:02d}"] = reader
+        next_reader_number += 1
+
+
 def append_reader_config(config_file: Path, additions: dict, backup_root: Path) -> int:
     config_file = Path(config_file)
     backup_root = Path(backup_root)
@@ -41,12 +66,7 @@ def append_reader_config(config_file: Path, additions: dict, backup_root: Path) 
     if not isinstance(readers, dict):
         raise ValueError(f"RFID readers must be a mapping: {config_file}")
 
-    next_reader_number = 0
-    for reader in new_readers.values():
-        while f"read_{next_reader_number:02d}" in readers:
-            next_reader_number += 1
-        readers[f"read_{next_reader_number:02d}"] = reader
-        next_reader_number += 1
+    _append_readers(readers, new_readers)
 
     backup_dir = None
     if config_file.exists():
@@ -56,19 +76,7 @@ def append_reader_config(config_file: Path, additions: dict, backup_root: Path) 
         backup_dir.mkdir(parents=True, exist_ok=False)
         shutil.copy2(config_file, backup_dir / config_file.name)
 
-    mode = config_file.stat().st_mode & 0o777 if config_file.exists() else 0o644
-    temporary_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=config_file.parent, delete=False
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-            yaml.dump(existing, temporary_file)
-        os.chmod(temporary_path, mode)
-        os.replace(temporary_path, config_file)
-    finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
+    _write_atomically(yaml, existing, config_file)
 
     if backup_dir is not None:
         print(f"Previous RFID settings backed up to {backup_dir}")

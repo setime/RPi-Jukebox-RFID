@@ -71,7 +71,8 @@ class RpcServer:
 
         # TCP
         tcp_port = cfg.getn('rpc', 'tcp_port', default=5555)
-        tcp_address = f'tcp://*:{tcp_port}'
+        bind_address = cfg.getn('rpc', 'bind_address', default='127.0.0.1')
+        tcp_address = f'tcp://{bind_address}:{tcp_port}'
         self.socket.bind(tcp_address)
         logger.debug(f"Connected to address '{tcp_address}'")
 

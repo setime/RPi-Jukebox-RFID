@@ -337,8 +337,8 @@
     },
     "autohotspot": {
       "title": "Auto Hotspot",
-      "not-installed": "Diese Funktion ist nicht installiert",
-      "why": "Warum?",
+      "not-installed": "Kann später aktiviert und konfiguriert werden.",
+      "why": "Mehr erfahren",
       "control-label": "Auto Hotspot"
     },
     "general": {

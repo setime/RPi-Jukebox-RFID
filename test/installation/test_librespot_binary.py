@@ -37,7 +37,6 @@ def _run_prebuilt_install(
     tmp_path,
     *,
     available_repository='contributor',
-    package_base_url='',
     checksum_matches=True,
     fixture=None,
 ):
@@ -57,7 +56,6 @@ LIBRESPOT_CHECKSUMS_FILE="$3"
 FIXTURE="$4"
 ATTEMPTS="$5"
 AVAILABLE_REPOSITORY="$6"
-LIBRESPOT_PACKAGE_BASE_URL="$7"
 INSTALLATION_PATH="$(dirname "$(dirname "$(dirname "${SETUP_PATH}")")")"
 GIT_USER=contributor
 GIT_UPSTREAM_USER=MiczFlor
@@ -78,9 +76,7 @@ uname() {
 
 validate_url() {
     printf '%s\n' "$1" >> "${ATTEMPTS}"
-    [[ -n "${LIBRESPOT_PACKAGE_BASE_URL}" \
-        && "$1" == "${LIBRESPOT_PACKAGE_BASE_URL}/"* ]] \
-        || [[ "$1" == *"github.com/${AVAILABLE_REPOSITORY}/"* ]]
+    [[ "$1" == *"github.com/${AVAILABLE_REPOSITORY}/"* ]]
 }
 
 wget() {
@@ -107,7 +103,6 @@ _spotify_install_prebuilt_librespot
             str(fixture),
             str(attempts),
             available_repository,
-            package_base_url,
         ],
         check=False,
         capture_output=True,
@@ -165,25 +160,6 @@ def test_source_repository_is_preferred_and_archive_is_cleaned_up(tmp_path):
     assert (tmp_path / '.local' / 'bin' / 'librespot').stat().st_mode & 0o111
     assert not (tmp_path / 'install-function-called').exists()
     assert not list((tmp_path / '.cache').glob('librespot-install.*'))
-
-
-def test_gitlab_package_url_is_tried_before_github_releases(tmp_path):
-    package_base_url = (
-        'https://gitlab.com/api/v4/projects/1234/packages/generic/'
-        'librespot/303026bb-phoniebox1'
-    )
-    result, attempted_urls = _run_prebuilt_install(
-        tmp_path,
-        package_base_url=package_base_url,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert attempted_urls == [
-        (
-            f'{package_base_url}/'
-            'librespot-303026bb-phoniebox1-linux-amd64.tar.gz'
-        ),
-    ]
 
 
 def test_missing_source_archive_falls_back_to_upstream(tmp_path):

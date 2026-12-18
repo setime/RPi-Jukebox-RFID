@@ -77,25 +77,6 @@ To opt in when no release binary is available, start the installer with
 checksum-verified release binary, or publish the required architecture's
 `librespot-builds` asset using the workflow linked in the installer's error.
 
-### GitLab Generic Package Registry
-
-The installer can also download the archive from a public GitLab Generic
-Package Registry. The project must allow unauthenticated package downloads.
-The repository includes a GitLab pipeline that builds and uploads the ARM64
-archive; its runner must support privileged Docker-in-Docker.
-
-Run the installer with the package base URL (use your numeric GitLab project
-ID):
-
-```bash
-LIBRESPOT_PACKAGE_BASE_URL="https://gitlab.com/api/v4/projects/<PROJECT_ID>/packages/generic/librespot/303026bb-phoniebox1" \
-  bash installation/install-jukebox.sh
-```
-
-The installer appends the architecture-specific filename and verifies it
-against `installation/librespot-checksums.sha256` before installation. It
-tries GitHub Releases as a fallback if the GitLab package is unavailable.
-
 For an existing future3 installation, rerun the installer and select Spotify
 support. This is preferred over only editing YAML because the librespot
 binary and systemd units must also be installed.

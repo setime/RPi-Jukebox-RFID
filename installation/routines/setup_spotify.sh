@@ -112,19 +112,10 @@ _spotify_try_download() {
 _spotify_download_archive() {
   local archive_path="$1"
   local archive_name="$2"
-  local package_url
   local source_url
   local upstream_url
   local git_user_normalized
   local git_upstream_user_normalized
-
-  if [[ -n "${LIBRESPOT_PACKAGE_BASE_URL:-}" ]]; then
-    package_url="${LIBRESPOT_PACKAGE_BASE_URL%/}/${archive_name}"
-    if _spotify_try_download \
-        "${package_url}" "${archive_path}" "${archive_name}"; then
-      return
-    fi
-  fi
 
   source_url="https://github.com/${GIT_USER}/${GIT_REPO_NAME}/releases/download/${LIBRESPOT_RELEASE_TAG}/${archive_name}"
   upstream_url="https://github.com/${GIT_UPSTREAM_USER}/${GIT_REPO_NAME}/releases/download/${LIBRESPOT_RELEASE_TAG}/${archive_name}"

@@ -7,22 +7,40 @@ OPTIMIZE_BOOT_CMDLINE_OPTIONS="consoleblank=1 logo.nologo quiet loglevel=0 plymo
 OPTIMIZE_DHCP_CONF_HEADER="## Jukebox DHCP Config"
 OPTIMIZE_BOOT_CONF_HEADER="## Jukebox Boot Config"
 
+_optimize_disable_optional_service() {
+  local service="$1"
+  local load_state
+
+  load_state=$(systemctl show --property=LoadState --value "${service}") \
+    || exit_on_error "ERROR: could not check whether service ${service} is installed."
+  if [[ "${load_state}" == "not-found" ]]; then
+    log "  Skip ${service}; it is not installed."
+    return
+  fi
+  if [[ -z "${load_state}" ]]; then
+    exit_on_error "ERROR: could not determine whether service ${service} is installed."
+  fi
+
+  sudo systemctl disable "${service}" \
+    || exit_on_error "ERROR: failed to disable ${service}."
+}
+
 _optimize_disable_irrelevant_services() {
   log "  Disable keyboard-setup.service"
-  sudo systemctl disable keyboard-setup.service
+  _optimize_disable_optional_service keyboard-setup.service
 
   log "  Disable triggerhappy.service"
-  sudo systemctl disable triggerhappy.service
-  sudo systemctl disable triggerhappy.socket
+  _optimize_disable_optional_service triggerhappy.service
+  _optimize_disable_optional_service triggerhappy.socket
 
   log "  Disable raspi-config.service"
-  sudo systemctl disable raspi-config.service
+  _optimize_disable_optional_service raspi-config.service
 
   log "  Disable apt-daily.service & apt-daily-upgrade.service"
-  sudo systemctl disable apt-daily.service
-  sudo systemctl disable apt-daily-upgrade.service
-  sudo systemctl disable apt-daily.timer
-  sudo systemctl disable apt-daily-upgrade.timer
+  _optimize_disable_optional_service apt-daily.service
+  _optimize_disable_optional_service apt-daily-upgrade.service
+  _optimize_disable_optional_service apt-daily.timer
+  _optimize_disable_optional_service apt-daily-upgrade.timer
 }
 
 _add_options_to_cmdline() {

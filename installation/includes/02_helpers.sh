@@ -422,16 +422,32 @@ verify_optional_service_enablement() {
     local service="$1"
     local desired_enablement="$2"
     local option="$3"
+    local systemctl_option=()
     log "  Verify service ${option}${service} is ${desired_enablement}"
 
     if [[ -z "${service}" || -z "${desired_enablement}" ]]; then
         exit_on_error "ERROR: at least one parameter value is missing!"
     fi
 
-    local actual_enablement=$(_get_service_enablement $service $option)
-    if [[ "${actual_enablement}" == "not-found" ]]; then
+    if [[ -n "${option}" ]]; then
+        systemctl_option+=("${option}")
+    fi
+
+    local load_state
+    load_state=$(systemctl "${systemctl_option[@]}" show \
+        --property=LoadState --value "${service}" 2>/dev/null) \
+        || exit_on_error "ERROR: could not check whether service ${option}${service} is installed."
+    if [[ "${load_state}" == "not-found" ]]; then
         log "  INFO: optional service ${option}${service} is not installed."
-    elif [[ "${actual_enablement}" == "static" ]]; then
+        log "  CHECK"
+        return
+    fi
+    if [[ -z "${load_state}" ]]; then
+        exit_on_error "ERROR: could not determine whether service ${option}${service} is installed."
+    fi
+
+    local actual_enablement=$(_get_service_enablement $service $option)
+    if [[ "${actual_enablement}" == "static" ]]; then
         log "  INFO: optional service ${option}${service} is set static."
     elif [[ ! "${actual_enablement}" == "${desired_enablement}" ]]; then
         exit_on_error "ERROR: service ${option}${service} is not ${desired_enablement} (state: ${actual_enablement})."

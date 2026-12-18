@@ -2,13 +2,17 @@
 set -e
 
 if [ "$1" = configure ]; then
-    install -d -o root -g root -m 0755 /var/lib/phoniebox/shared
-    if [ ! -e /opt/phoniebox/shared ] && [ ! -L /opt/phoniebox/shared ]; then
-        ln -s /var/lib/phoniebox/shared /opt/phoniebox/shared
-    elif [ -e /opt/phoniebox/shared ] && [ ! -L /opt/phoniebox/shared ]; then
-        echo "Refusing to replace non-symlink /opt/phoniebox/shared." >&2
-        exit 1
+    getent group phoniebox >/dev/null || addgroup --system phoniebox
+    # Whoever installs the package with sudo runs the daemon.
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+        adduser "$SUDO_USER" phoniebox >/dev/null
     fi
+    # A failing setup must not leave the package half-configured; the step is
+    # idempotent and can be repeated by hand.
+    /usr/lib/phoniebox/setup-user || {
+        echo "Phoniebox setup did not complete. Fix the error above, then run:" >&2
+        echo "  sudo /usr/lib/phoniebox/setup-user <username>" >&2
+    }
 fi
 
 exit 0

@@ -17,27 +17,43 @@ Pi OS Lite (64-bit, Bookworm), without a desktop environment.
 
 ## Install or update Phoniebox
 
-The release pipeline builds an arm64 `.deb` when a matching `v*` version tag
-is pushed and attaches it, along with `SHA256SUMS`, to the
-[GitHub Release](https://github.com/setime/RPi-Jukebox-RFID/releases). Download
-both files from the same release, then verify and install them:
+Download the arm64 `.deb` package and `SHA256SUMS` from the same
+[GitHub Release](https://github.com/setime/RPi-Jukebox-RFID/releases). Copy
+both files to the Pi in the same directory, then verify and install:
 
 ```bash
 sha256sum -c SHA256SUMS
 sudo apt install ./phoniebox_<version>_arm64.deb
-bash /opt/phoniebox/installation/provision-jukebox.sh
 ```
 
-Run the provisioner as your normal Phoniebox user, not as `root`. Follow its
-prompts to configure the available features. For a new installation, it sets
-up the application and state directories; after installation,
-[configure your Phoniebox](configuration.md).
+Run the install command with `sudo` from your normal Phoniebox user: that user
+is added to the `phoniebox` group, which allows the Web App to apply system
+settings through a small root helper. Log out and in again (or reboot) so the
+group membership takes effect. Then open the Web App: a short setup wizard asks for
+the language, the device name and whether to share the media folder over
+Samba. Everything can be changed later on the settings page. Package upgrades
+run the same way and keep your settings and media.
 
-To update an installation that already uses the `.deb`, install the newer
-package and run the provisioner again. To migrate a branch-based installation,
-install the `.deb` and run the provisioner; it reuses
-`~/RPi-Jukebox-RFID/shared` when present, preserving settings and media. Keep
-the old installation directory until the package setup has been verified.
+For later updates, download the newer package and checksum from its release
+page and repeat the same verification and installation commands. This is a
+manual update; it does not configure automatic APT updates.
+
+## Settings and media location
+
+The package keeps application code in `/opt/phoniebox` and user data in
+`~/.local/share/phoniebox/shared`. Settings are stored in
+`~/.local/share/phoniebox/shared/settings`; media is in
+`~/.local/share/phoniebox/shared/audiofolders`. The path
+`/opt/phoniebox/shared` points to the active data directory.
+
+To see the active location on your Pi, run:
+
+```bash
+readlink -f /opt/phoniebox/shared
+```
+
+See the [configuration guide](configuration.md) for editing settings files.
+
 See the [deployment overview](../developers/deployment.md) for details.
 
 Spotify is optional. Before enabling it, create a Spotify developer app and
@@ -45,8 +61,7 @@ choose the OAuth redirect URI for the Phoniebox. See the
 [Spotify setup guide](spotify.md#physical-phoniebox-setup).
 
 The Web App can upload files or complete folder trees, organize the audio
-library, and delete files or folders, so Samba is disabled by default during
-provisioning. Choose Samba when you also want direct network access to the
+library, and delete files or folders, so Samba is disabled by default. Enable it in the Web App settings when you also want direct network access to the
 complete `shared` directory, including configuration files. See
 [Samba](samba.md) for details.
 

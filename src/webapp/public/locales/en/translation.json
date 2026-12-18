@@ -324,6 +324,16 @@
       "invalid": "Please enter valid IPv4 addresses.",
       "current": "Current address: {{ip}} ({{interface}})"
     },
+    "samba": {
+      "title": "Samba file share",
+      "control-label": "Samba file share",
+      "password-title": "Set a Samba password",
+      "password-label": "Password",
+      "password-hint": "At least {{count}} characters",
+      "cancel": "Cancel",
+      "enable": "Enable",
+      "error": "Could not change the Samba setting."
+    },
     "autohotspot": {
       "title": "Auto Hotspot",
       "not-installed": "This feature is not installed.",
@@ -436,6 +446,44 @@
     },
     "systemcontrols": {
       "title": "System Controls"
+    }
+  },
+  "setup": {
+    "title": "Set up your Phoniebox",
+    "skip": "Skip",
+    "back": "Back",
+    "next": "Next",
+    "error": "Something went wrong.",
+    "steps": {
+      "welcome": "Welcome",
+      "name": "Name",
+      "sharing": "Sharing",
+      "finish": "Finish"
+    },
+    "welcome": {
+      "text": "Welcome! A few quick questions get your Phoniebox ready. You can change everything later in the settings.",
+      "language": "Language"
+    },
+    "name": {
+      "label": "Device name",
+      "hint": "Letters, digits and hyphens, for example phoniebox. Used as the network name."
+    },
+    "sharing": {
+      "text": "Optionally share the media folder on your network so you can copy music from your computer.",
+      "label": "Enable Samba file share",
+      "keep-password": "Leave empty to keep the current password."
+    },
+    "finish": {
+      "done": "All set! You can change these options any time on the settings page.",
+      "reboot": "All set! Restart now to apply the new device name. You can change everything later on the settings page.",
+      "close": "Close",
+      "later": "Later",
+      "restart": "Restart now"
+    },
+    "existing": {
+      "text": "An existing configuration was found. Do you want to change anything? If you keep it, nothing is modified.",
+      "keep": "Keep current settings",
+      "review": "Review settings"
     }
   }
 }

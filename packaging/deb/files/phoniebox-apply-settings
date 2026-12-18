@@ -1,0 +1,171 @@
+#!/usr/bin/python3
+"""Root helper that applies a fixed set of Phoniebox system settings.
+
+Installed as /usr/lib/phoniebox/apply-settings and callable through sudo by
+members of the "phoniebox" group only (see /etc/sudoers.d/phoniebox).
+
+Only the actions listed in ACTIONS are accepted. Every argument is validated
+here, because the caller is the network-facing Phoniebox daemon.
+"""
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SMB_CONF = Path(os.environ.get('PHONIEBOX_SMB_CONF', '/etc/samba/smb.conf'))
+SMB_SHARE_CONF = Path(
+    os.environ.get('PHONIEBOX_SMB_SHARE_CONF', '/etc/samba/phoniebox.conf'))
+HOSTS_FILE = Path(os.environ.get('PHONIEBOX_HOSTS_FILE', '/etc/hosts'))
+SMB_INCLUDE = f'include = {SMB_SHARE_CONF}'
+SMB_MARKER = '## Jukebox Samba Config'
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 128
+
+
+class HelperError(Exception):
+    pass
+
+
+def run(*cmd, **kwargs):
+    if 'input' not in kwargs:
+        kwargs['stdin'] = subprocess.DEVNULL
+    return subprocess.run(cmd, check=False, capture_output=True, text=True,
+                          **kwargs)
+
+
+def invoking_user():
+    """The account that called sudo; never root."""
+    name = os.environ.get('SUDO_USER', '')
+    if not name or name == 'root':
+        raise HelperError('Must be called through sudo by a non-root user.')
+    try:
+        return pwd.getpwnam(name)
+    except KeyError:
+        raise HelperError(f'Unknown user {name!r}.')
+
+
+def shared_path(user):
+    override = os.environ.get('PHONIEBOX_SHARED_PATH')
+    if override and 'PHONIEBOX_HELPER_TEST' in os.environ:
+        return Path(override)
+    return Path(user.pw_dir) / '.local' / 'share' / 'phoniebox' / 'shared'
+
+
+def samba_status():
+    active = run('systemctl', 'is-active', 'smbd').stdout.strip() == 'active'
+    return {'installed': Path('/usr/sbin/smbd').exists() or SMB_SHARE_CONF.exists(),
+            'enabled': active and SMB_SHARE_CONF.exists()}
+
+
+def samba_enable(password):
+    if not (MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH):
+        raise HelperError(
+            f'Password must be {MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} '
+            'characters long.')
+    if '\n' in password or '\r' in password or '\0' in password:
+        raise HelperError('Password contains invalid characters.')
+    user = invoking_user()
+    share = shared_path(user)
+    if not share.is_dir():
+        raise HelperError(f'Shared folder {share} does not exist.')
+
+    SMB_SHARE_CONF.write_text(
+        f'{SMB_MARKER}\n'
+        '[phoniebox]\n'
+        '  comment=Pi Jukebox\n'
+        f'  path={share}\n'
+        '  browseable=Yes\n'
+        '  writeable=Yes\n'
+        '  only guest=no\n'
+        '  public=no\n'
+        f'  force user={user.pw_name}\n'
+        '  create mask=0664\n'
+        '  directory mask=0775\n')
+    SMB_SHARE_CONF.chmod(0o644)
+
+    lines = SMB_CONF.read_text().splitlines()
+    if SMB_INCLUDE not in (line.strip() for line in lines):
+        SMB_CONF.write_text('\n'.join(lines + ['', SMB_INCLUDE]) + '\n')
+
+    res = run('smbpasswd', '-s', '-a', user.pw_name,
+              input=f'{password}\n{password}\n')
+    if res.returncode != 0:
+        raise HelperError('Could not set the Samba password.')
+    for unit in ('smbd', 'nmbd'):
+        res = run('systemctl', 'enable', '--now', unit)
+        if res.returncode != 0:
+            raise HelperError(f'Could not enable {unit}.')
+    run('systemctl', 'restart', 'smbd')
+    return samba_status()
+
+
+def samba_disable():
+    for unit in ('smbd', 'nmbd'):
+        run('systemctl', 'disable', '--now', unit)
+    return samba_status()
+
+
+HOSTNAME_RE = re.compile(r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+
+
+def hostname_get():
+    return {'hostname': run('hostname').stdout.strip()}
+
+
+def hostname_set(name):
+    name = name.strip().lower()
+    if not HOSTNAME_RE.fullmatch(name):
+        raise HelperError(
+            'Hostname may only contain letters, digits and hyphens '
+            '(1-63 characters, no leading or trailing hyphen).')
+    old = run('hostname').stdout.strip()
+    res = run('hostnamectl', 'set-hostname', name)
+    if res.returncode != 0:
+        raise HelperError('Could not set the hostname.')
+    if HOSTS_FILE.exists():
+        lines = HOSTS_FILE.read_text().splitlines()
+        out = []
+        replaced = False
+        for line in lines:
+            if line.startswith('127.0.1.1'):
+                line = f'127.0.1.1\t{name}'
+                replaced = True
+            out.append(line)
+        if not replaced:
+            out.append(f'127.0.1.1\t{name}')
+        HOSTS_FILE.write_text('\n'.join(out) + '\n')
+    return {'hostname': name, 'previous': old}
+
+
+def dispatch(argv, stdin):
+    if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'status':
+        return samba_status()
+    if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'disable':
+        return samba_disable()
+    if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'enable':
+        # The password is read from stdin so it never shows up in `ps`.
+        return samba_enable(stdin.readline().rstrip('\n'))
+    if argv == ['hostname', 'get']:
+        return hostname_get()
+    if argv == ['hostname', 'set']:
+        return hostname_set(stdin.readline().rstrip('\n'))
+    raise HelperError('Unknown action.')
+
+
+def main():
+    if os.geteuid() != 0 and 'PHONIEBOX_HELPER_TEST' not in os.environ:
+        print(json.dumps({'error': 'Must run as root.'}))
+        return 1
+    try:
+        print(json.dumps({'result': dispatch(sys.argv[1:], sys.stdin)}))
+        return 0
+    except HelperError as exc:
+        print(json.dumps({'error': str(exc)}))
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

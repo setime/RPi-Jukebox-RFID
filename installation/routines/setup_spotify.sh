@@ -339,11 +339,13 @@ _spotify_configure() {
   print_lc "  Configure Spotify services"
 
   mkdir -p "${HOME_PATH}/.cache/librespot"
-  python "${INSTALLATION_PATH}/installation/components/configure_spotify.py" \
+  "${VIRTUAL_ENV}/bin/python" \
+    "${INSTALLATION_PATH}/installation/components/configure_spotify.py" \
     "${SETTINGS_PATH}/jukebox.yaml" \
     --client-id "${SPOTIFY_CLIENT_ID}" \
     --redirect-uri "${SPOTIFY_REDIRECT_URI}" \
-    --device-name "${SPOTIFY_DEVICE_NAME}"
+    --device-name "${SPOTIFY_DEVICE_NAME}" \
+    || exit_on_error "Could not configure Spotify settings."
 
   sudo cp -f \
     "${INSTALLATION_PATH}/resources/default-services/librespot.service" \

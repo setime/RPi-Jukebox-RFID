@@ -59,7 +59,7 @@ const rpcResults = {
 const socketEvents = {
   'batt_status': { charging: false, soc: 76 },
   'core.plugins.loaded': { battmon: true },
-  'core.version': '3.7.0-alpha',
+  'core.version': '3.7.0-alpha.2',
   'host.temperature.cpu': '47.2',
   'host.timer.cputemp': { enabled: true },
   'playerstatus': {

@@ -1,21 +1,15 @@
 # Update Phoniebox
 
-## Update a Debian package installation
-
-Download the newer arm64 `.deb` and its `SHA256SUMS` from the same
-[GitHub Release](https://github.com/setime/RPi-Jukebox-RFID/releases). Verify
-the package, install it, then rerun the provisioner as the normal Phoniebox
-user:
+Update through APT; your settings and media are kept:
 
 ```bash
-sha256sum -c SHA256SUMS
-sudo apt install ./phoniebox_<version>_arm64.deb
-bash /opt/phoniebox/installation/provision-jukebox.sh
+sudo apt update
+sudo apt install --only-upgrade phoniebox
 ```
 
-The provisioner reuses existing settings and media and applies any new
-defaults. For a branch-based installation, use this same process to migrate
-to the package; existing data in `~/RPi-Jukebox-RFID/shared` is reused. Keep
-the old installation directory until the package setup has been verified.
+If you installed from a downloaded `.deb`, verify it with
+`sha256sum -c SHA256SUMS` and install it with
+`sudo apt install ./phoniebox_<version>_arm64.deb`.
+
 See the [installation guide](./installation.md) and
 [deployment overview](../developers/deployment.md) for details.

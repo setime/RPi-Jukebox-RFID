@@ -2,6 +2,7 @@
 # Copyright (c) See file LICENSE in project root folder
 
 import ipaddress
+import json
 import os
 import shutil
 import subprocess
@@ -418,6 +419,87 @@ def start_autohotspot():
     else:
         logger.info("Skipping since no autohotspot functionality is installed.")
         return 'not-installed'
+
+
+# ---------------------------------------------------------------------------
+# Privileged settings, applied through the root helper
+# ---------------------------------------------------------------------------
+APPLY_SETTINGS_HELPER = '/usr/lib/phoniebox/apply-settings'
+
+
+def _apply_settings(*args, stdin=None):
+    """Run the whitelisted root helper and return its parsed JSON answer"""
+    ret = subprocess.run(['sudo', '-n', APPLY_SETTINGS_HELPER, *args], input=stdin,
+                         capture_output=True, text=True, check=False)
+    try:
+        answer = json.loads(ret.stdout)
+    except ValueError:
+        logger.error(f"Settings helper failed ({ret.returncode}): {ret.stderr.strip()}")
+        raise RuntimeError('Settings helper is not available')
+    if 'error' in answer:
+        raise RuntimeError(answer['error'])
+    return answer['result']
+
+
+@plugin.register
+def get_samba_status():
+    """Get whether the Samba file share is installed and enabled"""
+    return _apply_settings('samba', 'status')
+
+
+@plugin.register
+def set_samba(enabled, password=None):
+    """Enable (password required) or disable the Samba file share"""
+    if not enabled:
+        return _apply_settings('samba', 'disable')
+    if not isinstance(password, str):
+        raise ValueError('A password is required to enable Samba')
+    return _apply_settings('samba', 'enable', stdin=password + '\n')
+
+
+@plugin.register
+def get_hostname():
+    """Get the device's host name"""
+    return _apply_settings('hostname', 'get')['hostname']
+
+
+@plugin.register
+def set_hostname(name):
+    """Set the device's host name; takes full effect after a reboot"""
+    if not isinstance(name, str):
+        raise ValueError('A host name is required')
+    return _apply_settings('hostname', 'set', stdin=name + '\n')['hostname']
+
+
+# ---------------------------------------------------------------------------
+# First-run setup wizard state
+# ---------------------------------------------------------------------------
+def _settings_marker_path():
+    loaded_from = getattr(cfg, '_loaded_from', None)
+    if not loaded_from:
+        return None
+    return os.path.join(os.path.dirname(loaded_from), '.existing-install')
+
+
+@plugin.register
+def get_setup_state():
+    """State of the first-run setup wizard
+
+    done: wizard completed or skipped. existing: the package was installed over
+    existing settings, so the wizard should ask before changing anything.
+    """
+    marker = _settings_marker_path()
+    return {'done': bool(cfg.getn('setup', 'done', default=False)),
+            'existing': bool(marker and os.path.exists(marker))}
+
+
+@plugin.register
+def complete_setup():
+    """Mark the first-run setup wizard as done so it is not shown again"""
+    cfg.setn('setup', 'done', value=True)
+    cfg.save()
+    logger.info('First-run setup marked as done')
+    return {'done': True}
 
 
 # ---------------------------------------------------------------------------

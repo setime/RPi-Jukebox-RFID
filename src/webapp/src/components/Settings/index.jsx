@@ -5,6 +5,7 @@ import SettingsAudio from './audio/index';
 import SettingsAutoHotspot from './autohotspot';
 import SettingsGeneral from './general';
 import SettingsNetwork from './network';
+import SettingsSamba from './samba';
 import SettingsSecondSwipe from './secondswipe';
 import SettingsSpotify from './spotify';
 import SettingsStatus from './status/index';
@@ -53,6 +54,9 @@ const Settings = () => {
       </Grid>
       <Grid>
         <SettingsAutoHotspot />
+      </Grid>
+      <Grid>
+        <SettingsSamba />
       </Grid>
     </Grid>
   );

@@ -1,0 +1,7 @@
+# Allows members of the phoniebox group to run the settings helper as root.
+# The helper validates every action and argument itself.
+%phoniebox ALL=(root) NOPASSWD: /usr/lib/phoniebox/apply-settings samba status, \
+    /usr/lib/phoniebox/apply-settings samba enable, \
+    /usr/lib/phoniebox/apply-settings samba disable, \
+    /usr/lib/phoniebox/apply-settings hostname get, \
+    /usr/lib/phoniebox/apply-settings hostname set

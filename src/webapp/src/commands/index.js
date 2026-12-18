@@ -262,6 +262,32 @@ const commands = {
     _package: 'host',
     plugin: 'stop_autohotspot',
   },
+  getSambaStatus: {
+    _package: 'host',
+    plugin: 'get_samba_status',
+  },
+  setSamba: {
+    _package: 'host',
+    plugin: 'set_samba',
+    argKeys: ['enabled', 'password'],
+  },
+  getHostname: {
+    _package: 'host',
+    plugin: 'get_hostname',
+  },
+  setHostname: {
+    _package: 'host',
+    plugin: 'set_hostname',
+    argKeys: ['name'],
+  },
+  getSetupState: {
+    _package: 'host',
+    plugin: 'get_setup_state',
+  },
+  completeSetup: {
+    _package: 'host',
+    plugin: 'complete_setup',
+  },
   getNetworkConfig: {
     _package: 'host',
     plugin: 'get_network_config',

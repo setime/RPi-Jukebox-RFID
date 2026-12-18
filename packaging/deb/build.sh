@@ -49,10 +49,22 @@ mkdir -p "${application_root}/ci/installation"
 install -m 0644 "${ROOT_DIR}/ci/installation/zmq_smoke.py" \
   "${application_root}/ci/installation/zmq_smoke.py"
 
-sed "s|@DEB_VERSION@|${debian_version}|" \
+core_depends=$(sed 's/#.*//' "${ROOT_DIR}/packages-core.txt" | xargs | sed 's/ /, /g')
+sed -e "s|@DEB_VERSION@|${debian_version}|" \
+  -e "s|@CORE_DEPENDS@|${core_depends}|" \
   "${ROOT_DIR}/packaging/deb/control.in" >"${debian_root}/control"
 install -m 0755 "${ROOT_DIR}/packaging/deb/postinst" "${debian_root}/postinst"
 install -m 0755 "${ROOT_DIR}/packaging/deb/postrm" "${debian_root}/postrm"
+
+if command -v visudo >/dev/null 2>&1; then
+  visudo -c -f "${ROOT_DIR}/packaging/deb/files/sudoers" >/dev/null
+fi
+install -D -m 0755 "${ROOT_DIR}/packaging/deb/files/phoniebox-apply-settings" \
+  "${package_root}/usr/lib/phoniebox/apply-settings"
+install -D -m 0755 "${ROOT_DIR}/packaging/deb/files/phoniebox-setup-user" \
+  "${package_root}/usr/lib/phoniebox/setup-user"
+install -D -m 0440 "${ROOT_DIR}/packaging/deb/files/sudoers" \
+  "${package_root}/etc/sudoers.d/phoniebox"
 
 mkdir -p "${package_root}/usr/lib/systemd/user"
 sed "s|%%INSTALLATION_PATH%%|/opt/phoniebox|g" \

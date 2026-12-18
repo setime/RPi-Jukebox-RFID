@@ -8,6 +8,7 @@ import AppSettingsProvider from './context/appsettings';
 import PubSubProvider from './context/pubsub';
 import PlayerProvider from './context/player';
 import Router from './router';
+import SetupWizard from './components/SetupWizard';
 
 function App() {
   return (
@@ -23,6 +24,7 @@ function App() {
             }}
           >
             <Router />
+            <SetupWizard />
           </Grid>
         </AppSettingsProvider>
       </PlayerProvider>

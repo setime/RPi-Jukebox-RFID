@@ -1,0 +1,275 @@
+#!/usr/bin/python3
+"""Per-user system setup, run as root by the package postinst.
+
+Usage: setup-user [USERNAME]
+
+Prepares everything a fresh `apt install phoniebox` needs so that the Web App
+works without any further shell work: state directories, the Python
+environment, settings, MPD, nginx and the user services. Every step is
+idempotent, so the script is safe to run again after an upgrade.
+
+The user defaults to $SUDO_USER, then $PHONIEBOX_USER, then the account with
+uid 1000.
+"""
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+INSTALL_PATH = Path(os.environ.get('PHONIEBOX_INSTALL_PATH', '/opt/phoniebox'))
+NGINX_SITE = Path('/etc/nginx/sites-available/default')
+IPV6_DISABLE_FILE = Path('/proc/sys/net/ipv6/conf/all/disable_ipv6')
+UV_VERSION = '0.14.0'
+STATE_DIRECTORIES = ('audiofolders', 'logs', 'playlists', 'settings')
+USER_UNITS = ('mpd.socket', 'mpd.service', 'jukebox-daemon.service')
+
+
+class SetupError(Exception):
+    pass
+
+
+def log(message):
+    print(f'phoniebox-setup: {message}', flush=True)
+
+
+def run(*cmd, user=None, check=True, env=None):
+    """Run a command, optionally as the given user"""
+    if user is not None:
+        cmd = ('runuser', '-u', user.pw_name, '--', 'env',
+               f'HOME={user.pw_dir}', *(f'{k}={v}' for k, v in (env or {}).items()),
+               *cmd)
+        env = None
+    result = subprocess.run(cmd, check=False, text=True, env=env,
+                            capture_output=True)
+    if check and result.returncode != 0:
+        raise SetupError(f'{" ".join(cmd)} failed: {result.stderr.strip()}')
+    return result
+
+
+def pick_user(argv, environ):
+    name = (argv[0] if argv else '') or environ.get('SUDO_USER', '') \
+        or environ.get('PHONIEBOX_USER', '')
+    try:
+        if name and name != 'root':
+            return pwd.getpwnam(name)
+        if not name:
+            return pwd.getpwuid(1000)
+    except KeyError:
+        pass
+    return None
+
+
+def shared_path(user):
+    return Path(user.pw_dir) / '.local' / 'share' / 'phoniebox' / 'shared'
+
+
+def chown_user(path, user):
+    shutil.chown(path, user.pw_uid, user.pw_gid)
+
+
+def make_user_dir(path, user, stop_at):
+    """mkdir -p, handing ownership of every created directory to the user"""
+    missing = []
+    current = Path(path)
+    while not current.exists() and current != stop_at:
+        missing.append(current)
+        current = current.parent
+    for directory in reversed(missing):
+        directory.mkdir(mode=0o755)
+        chown_user(directory, user)
+
+
+def prepare_state(user):
+    shared = shared_path(user)
+    make_user_dir(shared, user, Path(user.pw_dir))
+    for name in STATE_DIRECTORIES:
+        make_user_dir(shared / name, user, Path(user.pw_dir))
+
+    link = INSTALL_PATH / 'shared'
+    if link.is_symlink():
+        if Path(os.readlink(link)) != shared:
+            link.unlink()
+    elif link.is_dir() and not any(link.iterdir()):
+        link.rmdir()
+    elif link.exists():
+        raise SetupError(f'Refusing to replace non-empty directory {link}.')
+    if not link.is_symlink():
+        link.symlink_to(shared)
+    return shared
+
+
+def sync_python(user):
+    venv = INSTALL_PATH / '.venv'
+    first_time = not venv.exists()
+    if first_time:
+        venv.mkdir()
+    chown_user(venv, user)
+    run('python3', '-m', 'venv', *(() if first_time else ('--upgrade',)),
+        '--system-site-packages', str(venv), user=user)
+    python = venv / 'bin' / 'python'
+    run(str(python), '-m', 'pip', 'install', '--no-deps', f'uv=={UV_VERSION}',
+        user=user)
+    run(str(venv / 'bin' / 'uv'), 'sync', '--project', str(INSTALL_PATH),
+        '--locked', '--no-dev', '--inexact', '--python', str(python),
+        user=user, env={'UV_PROJECT_ENVIRONMENT': str(venv)})
+    return python
+
+
+EXISTING_MARKER = '.existing-install'
+
+
+def mark_existing_install(user, shared):
+    """Remember that settings predate this run, so the wizard can ask before
+    changing them. Called before the settings migration creates defaults."""
+    settings = shared / 'settings'
+    if (settings / 'jukebox.yaml').exists():
+        marker = settings / EXISTING_MARKER
+        marker.touch()
+        chown_user(marker, user)
+
+
+def migrate_settings(user, python, shared):
+    run(str(python), str(INSTALL_PATH / 'installation' / 'migrate_settings.py'),
+        '--settings-dir', str(shared / 'settings'),
+        '--defaults-dir', str(INSTALL_PATH / 'resources' / 'default-settings'),
+        '--backup-root',
+        str(Path(user.pw_dir) / '.local' / 'state' / 'phoniebox' / 'settings-backups'),
+        user=user)
+
+
+def render_mpd_conf(shared):
+    text = (INSTALL_PATH / 'resources' / 'default-settings'
+            / 'mpd.default.conf').read_text()
+    return (text
+            .replace('%%JUKEBOX_AUDIOFOLDERS_PATH%%', str(shared / 'audiofolders'))
+            .replace('%%JUKEBOX_PLAYLISTS_PATH%%', str(shared / 'playlists')))
+
+
+def setup_mpd(user, shared):
+    conf = Path(user.pw_dir) / '.config' / 'mpd' / 'mpd.conf'
+    if conf.exists():
+        log('Keeping existing MPD configuration.')
+    else:
+        make_user_dir(conf.parent, user, Path(user.pw_dir))
+        conf.write_text(render_mpd_conf(shared))
+        chown_user(conf, user)
+    # MPD runs as a user service; make sure the system-wide one stays off.
+    run('systemctl', 'disable', '--now', 'mpd.socket', 'mpd.service', check=False)
+
+
+def ipv6_available():
+    try:
+        return IPV6_DISABLE_FILE.read_text().strip() != '1'
+    except OSError:
+        return True
+
+
+def render_nginx(ipv6=True):
+    text = (INSTALL_PATH / 'resources' / 'default-settings'
+            / 'nginx.default').read_text()
+    text = text.replace('%%INSTALLATION_PATH%%', str(INSTALL_PATH))
+    if not ipv6:
+        text = '\n'.join(
+            line for line in text.splitlines()
+            if not line.strip().startswith('listen [::]:80')) + '\n'
+    return text
+
+
+def setup_nginx(user):
+    previous = NGINX_SITE.read_bytes() if NGINX_SITE.exists() else None
+    NGINX_SITE.write_text(render_nginx(ipv6_available()))
+    try:
+        run('nginx', '-t')
+    except SetupError:
+        if previous is None:
+            NGINX_SITE.unlink()
+        else:
+            NGINX_SITE.write_bytes(previous)
+        raise
+    # nginx serves media from the user's home directory
+    home = Path(user.pw_dir)
+    home.chmod(home.stat().st_mode | 0o001)
+    run('systemctl', 'enable', 'nginx.service')
+    run('systemctl', 'restart', 'nginx.service')
+
+
+def user_systemctl(user, *args):
+    return run('systemctl', f'--machine={user.pw_name}@.host', '--user', *args,
+               check=False)
+
+
+def wait_for_user_manager(user, timeout=30, sleep=time.sleep):
+    """Enabling linger starts the user's systemd manager asynchronously"""
+    for _ in range(int(timeout)):
+        state = user_systemctl(user, 'is-system-running').stdout.strip()
+        if state in ('running', 'degraded'):
+            return True
+        sleep(1)
+    return False
+
+
+def setup_services(user, sleep=time.sleep):
+    """Enable and start the user services; return {unit: is_active}"""
+    run('systemctl', '--global', 'enable', *USER_UNITS)
+    run('loginctl', 'enable-linger', user.pw_name)
+    if not wait_for_user_manager(user, sleep=sleep):
+        log('The user service manager did not start; the services will start '
+            'at the next boot.')
+        return {}
+    user_systemctl(user, 'daemon-reload')
+    user_systemctl(user, 'restart', 'mpd.socket', 'jukebox-daemon.service')
+    return {unit: user_systemctl(user, 'is-active', unit).stdout.strip() == 'active'
+            for unit in ('mpd.socket', 'jukebox-daemon.service')}
+
+
+def access_urls():
+    """Addresses the Web App can be reached at, best first"""
+    urls = []
+    name = run('hostname', check=False).stdout.strip()
+    if name:
+        urls.append(f'http://{name}.local')
+    for address in run('hostname', '-I', check=False).stdout.split():
+        # Skip IPv6 link-local and other non-routable noise; keep IPv4 first.
+        if ':' not in address:
+            urls.append(f'http://{address}')
+    return urls
+
+
+def main(argv=None, environ=None):
+    argv = sys.argv[1:] if argv is None else argv
+    environ = os.environ if environ is None else environ
+    user = pick_user(argv, environ)
+    if user is None:
+        log('No non-root user found; run "/usr/lib/phoniebox/setup-user USER" '
+            'to finish the setup.')
+        return 0
+    log(f'Setting up Phoniebox for {user.pw_name}')
+    shared = prepare_state(user)
+    python = sync_python(user)
+    mark_existing_install(user, shared)
+    migrate_settings(user, python, shared)
+    setup_mpd(user, shared)
+    setup_nginx(user)
+    status = setup_services(user)
+    failed = [unit for unit, active in status.items() if not active]
+    if failed:
+        log(f'WARNING: not running: {", ".join(failed)}. Check the log with:')
+        log('  journalctl --user -u jukebox-daemon -n 50')
+    urls = access_urls()
+    log('Done. Open the Web App to finish the configuration:')
+    for url in urls:
+        log(f'  {url}')
+    if not urls:
+        log('  (no network address found yet; connect the Pi to your network)')
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except SetupError as exc:
+        print(f'phoniebox-setup: ERROR: {exc}', file=sys.stderr)
+        sys.exit(1)

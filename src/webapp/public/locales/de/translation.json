@@ -324,6 +324,16 @@
       "invalid": "Bitte gültige IPv4-Adressen eingeben.",
       "current": "Aktuelle Adresse: {{ip}} ({{interface}})"
     },
+    "samba": {
+      "title": "Samba-Dateifreigabe",
+      "control-label": "Samba-Dateifreigabe",
+      "password-title": "Samba-Passwort festlegen",
+      "password-label": "Passwort",
+      "password-hint": "Mindestens {{count}} Zeichen",
+      "cancel": "Abbrechen",
+      "enable": "Aktivieren",
+      "error": "Die Samba-Einstellung konnte nicht geändert werden."
+    },
     "autohotspot": {
       "title": "Auto Hotspot",
       "not-installed": "Diese Funktion ist nicht installiert",
@@ -434,6 +444,44 @@
     },
     "systemcontrols": {
       "title": "Systemsteuerung"
+    }
+  },
+  "setup": {
+    "title": "Phoniebox einrichten",
+    "skip": "Überspringen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "error": "Etwas ist schiefgelaufen.",
+    "steps": {
+      "welcome": "Willkommen",
+      "name": "Name",
+      "sharing": "Freigabe",
+      "finish": "Fertig"
+    },
+    "welcome": {
+      "text": "Willkommen! Ein paar kurze Fragen machen deine Phoniebox startklar. Alles kannst du später in den Einstellungen ändern.",
+      "language": "Sprache"
+    },
+    "name": {
+      "label": "Gerätename",
+      "hint": "Buchstaben, Ziffern und Bindestriche, zum Beispiel phoniebox. Wird als Netzwerkname verwendet."
+    },
+    "sharing": {
+      "text": "Optional kannst du den Medienordner im Netzwerk freigeben, um Musik vom Computer zu kopieren.",
+      "label": "Samba-Dateifreigabe aktivieren",
+      "keep-password": "Leer lassen, um das aktuelle Passwort zu behalten."
+    },
+    "finish": {
+      "done": "Fertig! Diese Optionen kannst du jederzeit in den Einstellungen ändern.",
+      "reboot": "Fertig! Starte jetzt neu, um den neuen Gerätenamen zu übernehmen. Alles kannst du später in den Einstellungen ändern.",
+      "close": "Schließen",
+      "later": "Später",
+      "restart": "Jetzt neu starten"
+    },
+    "existing": {
+      "text": "Es wurde eine bestehende Konfiguration gefunden. Möchtest du etwas ändern? Wenn du sie behältst, wird nichts verändert.",
+      "keep": "Einstellungen behalten",
+      "review": "Einstellungen prüfen"
     }
   }
 }

@@ -1,109 +1,70 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+  Alert,
+  Button,
   Card,
+  CardActions,
   CardContent,
   CardHeader,
+  CircularProgress,
   Divider,
-  FormGroup,
-  FormControlLabel,
-  Grid,
-  Link,
+  Typography,
 } from '@mui/material';
 
-import { SwitchWithLoader } from '../general';
+import { HotspotFields, useHotspotSettings } from '../Hotspot';
 
-import request from '../../utils/request';
-
-const helpUrl = 'https://github.com/MiczFlor/RPi-Jukebox-RFID/blob/future3/main/documentation/builders/autohotspot.md';
-
-const SettingsAutoHotpot = () => {
+const SettingsAutoHotspot = () => {
   const { t } = useTranslation();
-  const [autohotspotStatus, setAutohotspotStatus] = useState('not-installed');
-  const [isLoading, setIsLoading] = useState(true);
+  const settings = useHotspotSettings();
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
 
-  const getAutohotspotStatus = async () => {
-    const { result, error } = await request('getAutohotspotStatus');
-
-    if(result && result !== 'error') setAutohotspotStatus(result);
-    if((result && result === 'error') || error) console.error(error);
-  }
-
-  const toggleAutoHotspot = async () => {
-    const status = autohotspotStatus === 'active' ? 'inactive' : 'active';
-    const action = autohotspotStatus === 'active' ? 'stop' : 'start';
-
-    setIsLoading(true);
-    setAutohotspotStatus(status);
-    const { result, error } = await request(`${action}Autohotspot`);
-
-    if (error || result === 'error') {
-      console.error(`An error occured while performing '${action}AutoHotspot'`);
-      await getAutohotspotStatus();
-    }
-
-    setIsLoading(false);
-  }
-
-  useEffect(() => {
-    const fetchAutohotspotStatus = async () => {
-      setIsLoading(true);
-      await getAutohotspotStatus();
-      setIsLoading(false);
-    }
-
-    fetchAutohotspotStatus();
-  }, []);
+  const apply = async () => {
+    setIsBusy(true);
+    setError(null);
+    setSaved(false);
+    const { error: saveError } = await settings.save();
+    setIsBusy(false);
+    if (saveError) setError(saveError);
+    else setSaved(true);
+  };
 
   return (
     <Card>
-      <CardHeader
-        title={t('settings.autohotspot.title')}
-        subheader={
-          autohotspotStatus === 'not-installed' &&
-          <>
-            {t('settings.autohotspot.not-installed')}
-            <Link
-              href={helpUrl}
-              target="_blank"
-              rel="noreferrer"
-              sx={{
-                marginLeft: '10px'
-              }}
-            >
-              {t('settings.autohotspot.why')}
-            </Link>
-          </>
-        }
-      />
+      <CardHeader title={t('settings.autohotspot.title')} />
       <Divider />
       <CardContent>
-        <Grid container sx={{ flexDirection: 'column' }}>
-          <Grid>
-            <FormGroup>
-              <FormControlLabel
-                sx={{
-                  justifyContent: 'space-between',
-                  marginLeft: '0',
-                }}
-                control={
-                  <SwitchWithLoader
-                    isLoading={isLoading}
-                    checked={autohotspotStatus === 'active'}
-                    disabled={autohotspotStatus === 'not-installed'}
-                    onChange={() => toggleAutoHotspot()}
-                  />
-                }
-                label={t('settings.autohotspot.control-label')}
-                labelPlacement="start"
-              />
-            </FormGroup>
-          </Grid>
-        </Grid>
+        <Typography variant="body2" color="text.secondary" sx={{ marginBottom: 2 }}>
+          {t('settings.autohotspot.description')}
+        </Typography>
+        {settings.isLoading && <CircularProgress size={24} />}
+        {settings.loadError && <Alert severity="error">{settings.loadError}</Alert>}
+        {error && <Alert severity="error" sx={{ marginBottom: 2 }}>{error}</Alert>}
+        {saved && (
+          <Alert severity="success" sx={{ marginBottom: 2 }}>
+            {t('settings.autohotspot.saved')}
+          </Alert>
+        )}
+        {!settings.isLoading && !settings.loadError && (
+          <HotspotFields settings={settings} disabled={isBusy} />
+        )}
       </CardContent>
+      {settings.status.available && !settings.loadError && (
+        <CardActions sx={{ justifyContent: 'flex-end' }}>
+          <Button
+            variant="contained"
+            onClick={apply}
+            disabled={isBusy || settings.isLoading || !settings.isDirty || !settings.isValid}
+          >
+            {isBusy ? t('settings.autohotspot.applying') : t('settings.autohotspot.apply')}
+          </Button>
+        </CardActions>
+      )}
     </Card>
   );
 };
 
-export default SettingsAutoHotpot;
+export default SettingsAutoHotspot;

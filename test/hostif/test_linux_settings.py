@@ -73,7 +73,12 @@ def test_enable_samba_sends_password_on_stdin_only(hostif_linux, helper):
     cmd, kwargs = helper['calls'][0]
     assert cmd[-2:] == ['samba', 'enable']
     assert 'long-enough-1' not in ' '.join(cmd)
-    assert kwargs['input'] == 'long-enough-1\n'
+    assert kwargs['input'] == 'long-enough-1\n\n'
+
+
+def test_enable_samba_passes_username_on_stdin(hostif_linux, helper):
+    hostif_linux.set_samba(True, 'long-enough-1', 'music')
+    assert helper['calls'][0][1]['input'] == 'long-enough-1\nmusic\n'
 
 
 def test_enable_samba_requires_a_password(hostif_linux, helper):

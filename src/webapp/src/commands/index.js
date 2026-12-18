@@ -249,18 +249,44 @@ const commands = {
 
 
 
+  // Backup (WebDAV)
+  getBackupStatus: {
+    _package: 'backup',
+    plugin: 'get_status',
+  },
+  setBackupSettings: {
+    _package: 'backup',
+    plugin: 'set_settings',
+    argKeys: ['url', 'username', 'password', 'directory', 'verify_tls', 'enabled', 'interval_hours', 'keep'],
+  },
+  testBackupConnection: {
+    _package: 'backup',
+    plugin: 'test_connection',
+  },
+  backupNow: {
+    _package: 'backup',
+    plugin: 'backup_now',
+  },
+  listBackups: {
+    _package: 'backup',
+    plugin: 'list_backups',
+  },
+  restoreBackup: {
+    _package: 'backup',
+    plugin: 'restore',
+    argKeys: ['name', 'restart'],
+    argDefaults: { restart: true },
+  },
+
   // Host
-  getAutohotspotStatus: {
+  getHotspotStatus: {
     _package: 'host',
-    plugin: 'get_autohotspot_status',
+    plugin: 'get_hotspot_status',
   },
-  startAutohotspot: {
+  setHotspot: {
     _package: 'host',
-    plugin: 'start_autohotspot',
-  },
-  stopAutohotspot: {
-    _package: 'host',
-    plugin: 'stop_autohotspot',
+    plugin: 'set_hotspot',
+    argKeys: ['enabled', 'ssid', 'password'],
   },
   getSambaStatus: {
     _package: 'host',
@@ -269,7 +295,7 @@ const commands = {
   setSamba: {
     _package: 'host',
     plugin: 'set_samba',
-    argKeys: ['enabled', 'password'],
+    argKeys: ['enabled', 'password', 'username'],
   },
   restartService: {
     _package: 'host',

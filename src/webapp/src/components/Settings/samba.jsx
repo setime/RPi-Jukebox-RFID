@@ -14,8 +14,12 @@ import {
   Divider,
   FormControlLabel,
   FormGroup,
+  IconButton,
+  InputAdornment,
   TextField,
 } from '@mui/material';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 
 import { SwitchWithLoader } from '../general';
 
@@ -30,13 +34,17 @@ const SettingsSamba = () => {
   const [error, setError] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showDialogPassword, setShowDialogPassword] = useState(false);
 
-  const apply = async (enabled, newPassword = null) => {
+  const apply = async (enabled, newPassword = null, newUsername = null) => {
     setIsLoading(true);
     setError(null);
     const { result, error: requestError } = await request('setSamba', {
       enabled,
       password: newPassword,
+      ...(newUsername ? { username: newUsername } : {}),
     });
     if (requestError) {
       setError(requestError.message || t('settings.samba.error'));
@@ -57,17 +65,41 @@ const SettingsSamba = () => {
     load();
   }, [t]);
 
+  const openDialog = () => {
+    setUsername(status.username || '');
+    setPassword(status.enabled && status.password ? status.password : '');
+    setShowDialogPassword(false);
+    setIsDialogOpen(true);
+  };
+
+  const closeDialog = () => {
+    setIsDialogOpen(false);
+    setPassword('');
+  };
+
   const onToggle = () => {
     if (status.enabled) apply(false);
-    else setIsDialogOpen(true);
+    else openDialog();
   };
 
   const onConfirm = async () => {
-    setIsDialogOpen(false);
-    const chosen = password;
-    setPassword('');
-    await apply(true, chosen);
+    const chosenPassword = password;
+    const chosenUsername = username.trim();
+    closeDialog();
+    await apply(true, chosenPassword, chosenUsername);
   };
+
+  const visibilityAdornment = (visible, toggle) => (
+    <InputAdornment position="end">
+      <IconButton
+        edge="end"
+        aria-label={t(visible ? 'settings.samba.hide-password' : 'settings.samba.show-password')}
+        onClick={toggle}
+      >
+        {visible ? <VisibilityOffIcon /> : <VisibilityIcon />}
+      </IconButton>
+    </InputAdornment>
+  );
 
   return (
     <Card>
@@ -90,6 +122,38 @@ const SettingsSamba = () => {
             labelPlacement="start"
           />
         </FormGroup>
+        {status.enabled && (
+          <>
+            <TextField
+              fullWidth
+              margin="dense"
+              size="small"
+              label={t('settings.samba.username-label')}
+              value={status.username || ''}
+              slotProps={{ input: { readOnly: true } }}
+            />
+            <TextField
+              fullWidth
+              margin="dense"
+              size="small"
+              label={t('settings.samba.password-label')}
+              type={showPassword ? 'text' : 'password'}
+              value={status.password || ''}
+              helperText={status.password ? undefined : t('settings.samba.password-unknown')}
+              slotProps={{
+                input: {
+                  readOnly: true,
+                  endAdornment: status.password
+                    ? visibilityAdornment(showPassword, () => setShowPassword(!showPassword))
+                    : null,
+                },
+              }}
+            />
+            <Button sx={{ marginTop: 1 }} onClick={openDialog} disabled={isLoading}>
+              {t('settings.samba.change')}
+            </Button>
+          </>
+        )}
       </CardContent>
       <Dialog open={isDialogOpen} onClose={() => setIsDialogOpen(false)}>
         <DialogTitle>{t('settings.samba.password-title')}</DialogTitle>
@@ -98,20 +162,37 @@ const SettingsSamba = () => {
             autoFocus
             fullWidth
             margin="dense"
-            type="password"
+            autoComplete="off"
+            label={t('settings.samba.username-label')}
+            helperText={t('settings.samba.username-hint')}
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+          />
+          <TextField
+            fullWidth
+            margin="dense"
+            type={showDialogPassword ? 'text' : 'password'}
             autoComplete="new-password"
             label={t('settings.samba.password-label')}
             helperText={t('settings.samba.password-hint', { count: MIN_PASSWORD_LENGTH })}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
+            slotProps={{
+              input: {
+                endAdornment: visibilityAdornment(
+                  showDialogPassword,
+                  () => setShowDialogPassword(!showDialogPassword),
+                ),
+              },
+            }}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => { setIsDialogOpen(false); setPassword(''); }}>
+          <Button onClick={closeDialog}>
             {t('settings.samba.cancel')}
           </Button>
           <Button onClick={onConfirm} disabled={password.length < MIN_PASSWORD_LENGTH}>
-            {t('settings.samba.enable')}
+            {t(status.enabled ? 'settings.samba.save' : 'settings.samba.enable')}
           </Button>
         </DialogActions>
       </Dialog>

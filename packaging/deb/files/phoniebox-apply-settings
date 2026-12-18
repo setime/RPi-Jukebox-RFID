@@ -7,12 +7,15 @@ members of the "phoniebox" group only (see /etc/sudoers.d/phoniebox).
 Only the actions listed in ACTIONS are accepted. Every argument is validated
 here, because the caller is the network-facing Phoniebox daemon.
 """
+import configparser
 import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 SMB_CONF = Path(os.environ.get('PHONIEBOX_SMB_CONF', '/etc/samba/smb.conf'))
@@ -20,9 +23,22 @@ SMB_SHARE_CONF = Path(
     os.environ.get('PHONIEBOX_SMB_SHARE_CONF', '/etc/samba/phoniebox.conf'))
 HOSTS_FILE = Path(os.environ.get('PHONIEBOX_HOSTS_FILE', '/etc/hosts'))
 SMB_INCLUDE = f'include = {SMB_SHARE_CONF}'
+# Global-scope settings (username map) must sit right below [global]
+SMB_GLOBAL_CONF = Path(
+    os.environ.get('PHONIEBOX_SMB_GLOBAL_CONF', '/etc/samba/phoniebox-global.conf'))
+SMB_GLOBAL_INCLUDE = f'include = {SMB_GLOBAL_CONF}'
+SMB_USERMAP = Path(
+    os.environ.get('PHONIEBOX_SMB_USERMAP', '/etc/samba/phoniebox.usermap'))
+# Plaintext copy so the Web App can show the login; readable by group phoniebox only
+SMB_CREDENTIALS = Path(
+    os.environ.get('PHONIEBOX_SMB_CREDENTIALS', '/etc/samba/phoniebox.credentials'))
+SMB_USERNAME_RE = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9._-]{0,31}$')
 SMB_MARKER = '## Jukebox Samba Config'
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 128
+NM_DIR = Path(os.environ.get('PHONIEBOX_NM_DIR', '/etc/NetworkManager/system-connections'))
+NMCLI = os.environ.get('PHONIEBOX_NMCLI', 'nmcli')
+DNSMASQ = os.environ.get('PHONIEBOX_DNSMASQ', '/usr/sbin/dnsmasq')
 
 
 class HelperError(Exception):
@@ -54,13 +70,29 @@ def shared_path(user):
     return Path(user.pw_dir) / '.local' / 'share' / 'phoniebox' / 'shared'
 
 
+def samba_credentials():
+    try:
+        data = json.loads(SMB_CREDENTIALS.read_text())
+        return str(data.get('username') or ''), str(data.get('password') or '')
+    except (OSError, ValueError, AttributeError):
+        return '', ''
+
+
 def samba_status():
     active = run('systemctl', 'is-active', 'smbd').stdout.strip() == 'active'
+    username, password = samba_credentials()
+    if not username:
+        try:
+            username = invoking_user().pw_name
+        except HelperError:
+            username = ''
     return {'installed': Path('/usr/sbin/smbd').exists() or SMB_SHARE_CONF.exists(),
-            'enabled': active and SMB_SHARE_CONF.exists()}
+            'enabled': active and SMB_SHARE_CONF.exists(),
+            'username': username,
+            'password': password or None}
 
 
-def samba_enable(password):
+def samba_enable(password, username=''):
     if not (MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH):
         raise HelperError(
             f'Password must be {MIN_PASSWORD_LENGTH}-{MAX_PASSWORD_LENGTH} '
@@ -68,6 +100,11 @@ def samba_enable(password):
     if '\n' in password or '\r' in password or '\0' in password:
         raise HelperError('Password contains invalid characters.')
     user = invoking_user()
+    username = username.strip() or user.pw_name
+    if not SMB_USERNAME_RE.fullmatch(username):
+        raise HelperError(
+            'User name may only contain letters, digits, dots, hyphens and '
+            'underscores (1-32 characters).')
     share = shared_path(user)
     if not share.is_dir():
         raise HelperError(f'Shared folder {share} does not exist.')
@@ -88,12 +125,35 @@ def samba_enable(password):
 
     lines = SMB_CONF.read_text().splitlines()
     if SMB_INCLUDE not in (line.strip() for line in lines):
-        SMB_CONF.write_text('\n'.join(lines + ['', SMB_INCLUDE]) + '\n')
+        lines += ['', SMB_INCLUDE]
+
+    # Samba accounts are backed by the Linux user; a different login name is
+    # an alias that "username map" translates back to it.
+    SMB_USERMAP.write_text(
+        '' if username == user.pw_name else f'{user.pw_name} = {username}\n')
+    SMB_USERMAP.chmod(0o644)
+    SMB_GLOBAL_CONF.write_text(f'{SMB_MARKER}\nusername map = {SMB_USERMAP}\n')
+    SMB_GLOBAL_CONF.chmod(0o644)
+    if SMB_GLOBAL_INCLUDE not in (line.strip() for line in lines):
+        out = []
+        for line in lines:
+            out.append(line)
+            if line.strip().lower() == '[global]':
+                out.append(SMB_GLOBAL_INCLUDE)
+        lines = out
+    SMB_CONF.write_text('\n'.join(lines) + '\n')
 
     res = run('smbpasswd', '-s', '-a', user.pw_name,
               input=f'{password}\n{password}\n')
     if res.returncode != 0:
         raise HelperError('Could not set the Samba password.')
+    SMB_CREDENTIALS.write_text(json.dumps({'username': username, 'password': password}))
+    SMB_CREDENTIALS.chmod(0o640)
+    try:
+        shutil.chown(SMB_CREDENTIALS, group='phoniebox')
+    except (LookupError, PermissionError, OSError):
+        if 'PHONIEBOX_HELPER_TEST' not in os.environ:
+            raise HelperError('Could not restrict the stored Samba login.')
     for unit in ('smbd', 'nmbd'):
         res = run('systemctl', 'enable', '--now', unit)
         if res.returncode != 0:
@@ -183,6 +243,136 @@ def interface_enable(name):
     return {**status, 'reboot_required': True}
 
 
+# Wi-Fi hotspot as a NetworkManager access-point profile. Its priority is lower
+# than any normal Wi-Fi profile, so the Pi joins a known network when one is in
+# range and only falls back to the hotspot when none is.
+HOTSPOT_NAME = 'phoniebox-hotspot'
+HOTSPOT_IP = '10.42.0.1'
+HOTSPOT_PREFIX = 24
+HOTSPOT_PRIORITY = -100
+HOTSPOT_PSK_MIN = 8
+HOTSPOT_PSK_MAX = 63
+
+
+def hotspot_file():
+    return NM_DIR / f'{HOTSPOT_NAME}.nmconnection'
+
+
+def nmcli(*args):
+    try:
+        return run(NMCLI, *args)
+    except FileNotFoundError:
+        raise HelperError('NetworkManager is not available on this system.')
+
+
+def hotspot_read():
+    """The stored hotspot profile as a dict, or None. Never contains the password."""
+    path = hotspot_file()
+    if not path.exists():
+        return None
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read_string(path.read_text())
+    return {
+        'uuid': parser.get('connection', 'uuid', fallback=str(uuid.uuid4())),
+        'enabled': parser.get('connection', 'autoconnect', fallback='true') == 'true',
+        'ssid': parser.get('wifi', 'ssid', fallback='').replace('\\\\', '\\'),
+        'interface': parser.get('connection', 'interface-name', fallback=''),
+    }
+
+
+def hotspot_status():
+    stored = hotspot_read()
+    available = shutil.which(NMCLI) is not None and Path(DNSMASQ).exists()
+    active = False
+    if available:
+        res = nmcli('-t', '-f', 'NAME', 'connection', 'show', '--active')
+        active = HOTSPOT_NAME in res.stdout.splitlines()
+    return {'available': available,
+            'configured': stored is not None,
+            'enabled': bool(stored and stored['enabled']),
+            'active': active,
+            'ssid': stored['ssid'] if stored else '',
+            'ip': HOTSPOT_IP}
+
+
+def hotspot_wifi_interface():
+    res = nmcli('-t', '-f', 'DEVICE,TYPE', 'device')
+    for line in res.stdout.splitlines():
+        device, _, kind = line.partition(':')
+        if kind == 'wifi':
+            return device
+    raise HelperError('No Wi-Fi interface found.')
+
+
+def validate_hotspot(ssid, password):
+    if not ssid or len(ssid.encode('utf-8')) > 32:
+        raise HelperError('Network name must be 1-32 bytes long.')
+    if any(ord(char) < 32 or ord(char) == 127 for char in ssid) or ssid != ssid.strip():
+        raise HelperError('Network name contains invalid characters.')
+    if not HOTSPOT_PSK_MIN <= len(password) <= HOTSPOT_PSK_MAX:
+        raise HelperError(
+            f'Hotspot password must be {HOTSPOT_PSK_MIN}-{HOTSPOT_PSK_MAX} characters long.')
+    if any(not 32 <= ord(char) <= 126 for char in password) or password != password.strip():
+        raise HelperError('Hotspot password may only contain printable ASCII '
+                          'characters, without leading or trailing spaces.')
+
+
+def keyfile_value(value):
+    return value.replace('\\', '\\\\')
+
+
+def hotspot_enable(ssid, password):
+    validate_hotspot(ssid, password)
+    if shutil.which(NMCLI) is None or not Path(DNSMASQ).exists():
+        raise HelperError('The hotspot needs NetworkManager and dnsmasq.')
+    stored = hotspot_read()
+    interface = hotspot_wifi_interface()
+    # Written directly so the password never appears in a process list.
+    content = (
+        '[connection]\n'
+        f'id={HOTSPOT_NAME}\n'
+        f'uuid={stored["uuid"] if stored else uuid.uuid4()}\n'
+        'type=wifi\n'
+        f'interface-name={interface}\n'
+        'autoconnect=true\n'
+        f'autoconnect-priority={HOTSPOT_PRIORITY}\n'
+        '\n[wifi]\n'
+        'mode=ap\n'
+        f'ssid={keyfile_value(ssid)}\n'
+        'band=bg\n'
+        '\n[wifi-security]\n'
+        'key-mgmt=wpa-psk\n'
+        f'psk={keyfile_value(password)}\n'
+        '\n[ipv4]\n'
+        f'address1={HOTSPOT_IP}/{HOTSPOT_PREFIX}\n'
+        'method=shared\n'
+        '\n[ipv6]\n'
+        'method=ignore\n')
+    path = hotspot_file()
+    tmp = path.with_suffix('.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as handle:
+        handle.write(content)
+    os.replace(tmp, path)
+    path.chmod(0o600)
+    res = nmcli('connection', 'reload')
+    if res.returncode != 0:
+        raise HelperError('NetworkManager could not load the hotspot.')
+    return hotspot_status()
+
+
+def hotspot_disable():
+    path = hotspot_file()
+    if path.exists():
+        text = path.read_text()
+        path.write_text(text.replace('autoconnect=true', 'autoconnect=false', 1))
+        path.chmod(0o600)
+        nmcli('connection', 'reload')
+        nmcli('connection', 'down', HOTSPOT_NAME)
+    return hotspot_status()
+
+
 def dispatch(argv, stdin):
     if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'status':
         return samba_status()
@@ -190,7 +380,9 @@ def dispatch(argv, stdin):
         return samba_disable()
     if len(argv) == 2 and argv[0] == 'samba' and argv[1] == 'enable':
         # The password is read from stdin so it never shows up in `ps`.
-        return samba_enable(stdin.readline().rstrip('\n'))
+        # Optional second line: the Samba login name (default: the Linux user).
+        password = stdin.readline().rstrip('\n')
+        return samba_enable(password, stdin.readline().rstrip('\n'))
     if argv == ['hostname', 'get']:
         return hostname_get()
     if argv == ['hostname', 'set']:
@@ -199,6 +391,14 @@ def dispatch(argv, stdin):
         return interface_status()
     if len(argv) == 3 and argv[:2] == ['interface', 'enable']:
         return interface_enable(argv[2])
+    if argv == ['hotspot', 'status']:
+        return hotspot_status()
+    if argv == ['hotspot', 'disable']:
+        return hotspot_disable()
+    if argv == ['hotspot', 'enable']:
+        # Network name and password come from stdin, one per line.
+        ssid = stdin.readline().rstrip('\n')
+        return hotspot_enable(ssid, stdin.readline().rstrip('\n'))
     raise HelperError('Unknown action.')
 
 

@@ -53,6 +53,9 @@ def sandbox(tmp_path):
             'PHONIEBOX_HELPER_TEST': '1',
             'PHONIEBOX_SMB_CONF': str(tmp_path / 'smb.conf'),
             'PHONIEBOX_SMB_SHARE_CONF': str(tmp_path / 'phoniebox.conf'),
+            'PHONIEBOX_SMB_GLOBAL_CONF': str(tmp_path / 'phoniebox-global.conf'),
+            'PHONIEBOX_SMB_USERMAP': str(tmp_path / 'phoniebox.usermap'),
+            'PHONIEBOX_SMB_CREDENTIALS': str(tmp_path / 'phoniebox.credentials'),
             'PHONIEBOX_SHARED_PATH': str(shared),
             'PHONIEBOX_HOSTS_FILE': str(tmp_path / 'hosts'),
             'SHIM_LOG': str(tmp_path / 'log'),
@@ -135,12 +138,39 @@ def test_samba_enable_writes_share_sets_password_and_starts_services(sandbox):
     assert 'result' in answer
 
 
+def test_samba_custom_username_is_mapped_and_status_reports_login(sandbox):
+    result, _ = call(sandbox, 'samba', 'enable', stdin='long-enough-1\nmusic\n')
+    assert result.returncode == 0, result.stdout
+    assert (sandbox['tmp'] / 'phoniebox.usermap').read_text() == f'{sandbox["user"]} = music\n'
+    smb = (sandbox['tmp'] / 'smb.conf').read_text()
+    assert smb.splitlines()[0] == '[global]'
+    assert smb.splitlines()[1] == f'include = {sandbox["tmp"] / "phoniebox-global.conf"}'
+    assert f'smbpasswd -s -a {sandbox["user"]} <<long-enough-1|long-enough-1|>>' in calls(sandbox)
+    _, answer = call(sandbox, 'samba', 'status')
+    assert answer['result']['username'] == 'music'
+    assert answer['result']['password'] == 'long-enough-1'
+
+
+def test_samba_default_username_needs_no_mapping(sandbox):
+    call(sandbox, 'samba', 'enable', stdin='long-enough-1\n')
+    assert (sandbox['tmp'] / 'phoniebox.usermap').read_text() == ''
+    _, answer = call(sandbox, 'samba', 'status')
+    assert answer['result']['username'] == sandbox['user']
+
+
+@pytest.mark.parametrize('name', ['bad name', '-x', 'a' * 33, 'x=y', 'a\tb'])
+def test_samba_enable_rejects_bad_usernames(sandbox, name):
+    result, answer = call(sandbox, 'samba', 'enable', stdin=f'long-enough-1\n{name}\n')
+    assert result.returncode == 2
+    assert 'User name' in answer['error']
+
+
 def test_samba_enable_is_idempotent_and_keeps_other_config(sandbox):
     for _ in range(2):
         result, _ = call(sandbox, 'samba', 'enable', stdin='long-enough-1\n')
         assert result.returncode == 0
     smb = (sandbox['tmp'] / 'smb.conf').read_text()
-    assert smb.count('include =') == 1
+    assert smb.count('include =') == 2  # global map + share
     assert 'workgroup = WORKGROUP' in smb
 
 
@@ -260,4 +290,156 @@ def test_sudoers_allows_exactly_the_interface_actions():
     text = SUDOERS.read_text()
     for action in ('interface status', 'interface enable spi',
                    'interface enable i2c', 'interface enable serial'):
+        assert f'/usr/lib/phoniebox/apply-settings {action}' in text
+
+
+@pytest.fixture
+def hotspot(sandbox):
+    """A fake NetworkManager: nmcli shim that logs calls, a profile directory and dnsmasq"""
+    nm_dir = sandbox['tmp'] / 'nm'
+    nm_dir.mkdir()
+    nmcli = sandbox['tmp'] / 'bin' / 'nmcli'
+    nmcli.write_text('#!/bin/sh\n'
+                     'echo "nmcli $*" >> "$SHIM_LOG"\n'
+                     'case "$*" in\n'
+                     '  "-t -f DEVICE,TYPE device") printf "lo:loopback\\nwlan0:wifi\\n" ;;\n'
+                     '  "-t -f NAME connection show --active") printf "%s\\n" "$SHIM_ACTIVE" ;;\n'
+                     'esac\n')
+    nmcli.chmod(0o755)
+    dnsmasq = sandbox['tmp'] / 'dnsmasq'
+    dnsmasq.write_text('')
+    sandbox['env'].update({
+        'PHONIEBOX_NM_DIR': str(nm_dir),
+        'PHONIEBOX_NMCLI': str(nmcli),
+        'PHONIEBOX_DNSMASQ': str(dnsmasq),
+        'SHIM_ACTIVE': 'preconfigured',
+    })
+    sandbox['profile'] = nm_dir / 'phoniebox-hotspot.nmconnection'
+    return sandbox
+
+
+def test_hotspot_status_before_setup(hotspot):
+    result, answer = call(hotspot, 'hotspot', 'status')
+
+    assert result.returncode == 0, result.stdout
+    assert answer['result'] == {'available': True, 'configured': False, 'enabled': False,
+                                'active': False, 'ssid': '', 'ip': '10.42.0.1'}
+
+
+def test_hotspot_is_unavailable_without_dnsmasq(hotspot):
+    result, answer = call(hotspot, 'hotspot', 'status',
+                          PHONIEBOX_DNSMASQ=str(hotspot['tmp'] / 'missing'))
+
+    assert answer['result']['available'] is False
+    result, answer = call(hotspot, 'hotspot', 'enable', stdin='Box\nlongenough1\n',
+                          PHONIEBOX_DNSMASQ=str(hotspot['tmp'] / 'missing'))
+    assert result.returncode == 2
+    assert 'NetworkManager and dnsmasq' in answer['error']
+    assert not hotspot['profile'].exists()
+
+
+def test_hotspot_enable_writes_a_private_fallback_profile(hotspot):
+    result, answer = call(hotspot, 'hotspot', 'enable', stdin='My Box\nsecret-pass1\n')
+
+    assert result.returncode == 0, result.stdout
+    profile = hotspot['profile']
+    assert stat.S_IMODE(profile.stat().st_mode) == 0o600
+    text = profile.read_text()
+    for line in ('id=phoniebox-hotspot', 'type=wifi', 'interface-name=wlan0', 'autoconnect=true',
+                 'autoconnect-priority=-100', 'mode=ap', 'ssid=My Box', 'key-mgmt=wpa-psk',
+                 'psk=secret-pass1', 'address1=10.42.0.1/24', 'method=shared'):
+        assert line in text.splitlines()
+    assert answer['result'] == {'available': True, 'configured': True, 'enabled': True,
+                                'active': False, 'ssid': 'My Box', 'ip': '10.42.0.1'}
+    # The password only travels through stdin and the private file, never argv or the answer.
+    assert 'secret-pass1' not in result.stdout
+    assert not any('secret-pass1' in line.split('<<')[0] for line in calls(hotspot))
+    assert 'nmcli connection reload' in calls(hotspot)
+    # Enabling must not switch the current connection.
+    assert not any(' connection up' in line for line in calls(hotspot))
+
+
+def test_hotspot_reenable_keeps_the_profile_identity(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+    first = next(l for l in hotspot['profile'].read_text().splitlines() if l.startswith('uuid='))
+
+    call(hotspot, 'hotspot', 'enable', stdin='Other\nsecret-pass2\n')
+
+    text = hotspot['profile'].read_text()
+    assert first in text.splitlines()
+    assert 'ssid=Other' in text and 'psk=secret-pass2' in text
+
+
+def test_hotspot_disable_keeps_the_settings_but_stops_autoconnect(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+
+    result, answer = call(hotspot, 'hotspot', 'disable', SHIM_ACTIVE='phoniebox-hotspot')
+
+    assert result.returncode == 0, result.stdout
+    text = hotspot['profile'].read_text()
+    assert 'autoconnect=false' in text.splitlines()
+    assert 'ssid=Box' in text.splitlines()
+    assert 'nmcli connection down phoniebox-hotspot' in calls(hotspot)
+    assert answer['result']['enabled'] is False
+    assert answer['result']['configured'] is True
+    assert answer['result']['ssid'] == 'Box'
+
+
+def test_hotspot_status_reports_an_active_hotspot(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='Box\nsecret-pass1\n')
+
+    _, answer = call(hotspot, 'hotspot', 'status', SHIM_ACTIVE='phoniebox-hotspot')
+
+    assert answer['result']['active'] is True
+
+
+def test_hotspot_disable_without_a_profile_does_nothing(hotspot):
+    result, answer = call(hotspot, 'hotspot', 'disable')
+
+    assert result.returncode == 0
+    assert answer['result']['configured'] is False
+    assert not hotspot['profile'].exists()
+
+
+@pytest.mark.parametrize('stdin', [
+    '\nlongenough1\n',                    # empty name
+    ('x' * 33) + '\nlongenough1\n',       # name too long
+    ('ä' * 17) + '\nlongenough1\n',       # more than 32 bytes in UTF-8
+    ' Box\nlongenough1\n',                # leading space
+    'Box\nshort\n',                       # password too short
+    'Box\n' + 'p' * 64 + '\n',            # password too long
+    'Box\npässword123\n',                 # not ASCII
+    'Box\n\n',                            # empty password
+    'Box\n',                              # password missing
+])
+def test_hotspot_enable_rejects_invalid_input(hotspot, stdin):
+    result, answer = call(hotspot, 'hotspot', 'enable', stdin=stdin)
+
+    assert result.returncode == 2
+    assert 'error' in answer
+    assert not hotspot['profile'].exists()
+    assert not any(' connection reload' in line for line in calls(hotspot))
+
+
+def test_hotspot_enable_escapes_backslashes_in_the_keyfile(hotspot):
+    call(hotspot, 'hotspot', 'enable', stdin='a\\b\nsecret\\pass1\n')
+
+    text = hotspot['profile'].read_text().splitlines()
+    assert 'ssid=a\\\\b' in text
+    assert 'psk=secret\\\\pass1' in text
+    _, answer = call(hotspot, 'hotspot', 'status')
+    assert answer['result']['ssid'] == 'a\\b'
+
+
+def test_hotspot_unknown_actions_are_rejected(hotspot):
+    for args in (['hotspot'], ['hotspot', 'start'], ['hotspot', 'status', 'x'],
+                 ['hotspot', 'enable', 'x']):
+        result, answer = call(hotspot, *args)
+        assert result.returncode == 2
+        assert answer == {'error': 'Unknown action.'}
+
+
+def test_sudoers_allows_exactly_the_hotspot_actions():
+    text = SUDOERS.read_text()
+    for action in ('hotspot status', 'hotspot enable', 'hotspot disable'):
         assert f'/usr/lib/phoniebox/apply-settings {action}' in text

@@ -1,66 +1,75 @@
 # Auto-Hotspot
 
-The Auto-Hotspot function enables the Jukebox to switch its connection between a known WiFi network and an automatically generated hotspot, allowing access via SSH or Web App.
+The Auto-Hotspot lets the Jukebox open its own WiFi network when no known WiFi network is in range.
+You can then still reach the Web App, or connect via SSH, for example when you carry the Jukebox to a place without WiFi.
+
+It is set up as a NetworkManager access-point profile named `phoniebox-hotspot`, so it needs NetworkManager
+(the default on Raspberry Pi OS Bookworm and Trixie) and `dnsmasq-base`, which NetworkManager uses to hand out addresses.
 
 > [!IMPORTANT]
-> Please configure the WiFi connection to your home access point before enabling this feature!
+> Configure the WiFi connection to your home network before enabling this feature.
+> A known network always wins: the hotspot has the lowest priority and only starts when none is in range.
+
+## Set it up
+
+During the first-run **Setup Wizard** there is a *Hotspot* step. You can also enable it at any time on the
+**Settings** page, card *Auto Hotspot*:
+
+1. Switch *Auto Hotspot* on.
+2. Choose the network name (SSID, up to 32 characters; default `Phoniebox`).
+3. Set a password of 8 to 63 characters (letters, digits and symbols, no umlauts).
+4. Press *Apply*.
+
+Applying only stores the hotspot. It does not disconnect the Jukebox from the network it is on, so the Web App stays
+reachable while you configure it.
+
+The password cannot be read back. If you change the network name of a running hotspot you have to enter the password again.
 
 ## How to connect
 
-When the Jukebox cannot connect to a known WiFi, it will automatically create a hotspot.
-You can connect to this hotspot using the password set during installation.
-Afterwards, you can access the Web App or connect via SSH as before, using the IP from the configuration.
-
-The default configuration is
+When the Jukebox cannot join a known WiFi, it starts the hotspot. Connect to it with the name and password you chose.
+The Jukebox then always has the address
 
 ``` text
-* SSID              : Phoniebox_Hotspot_<hostname>
-* Password          : PlayItLoud!
-* WiFi Country Code : DE
-* IP                : 10.0.0.1
+* IP : 10.42.0.1
 ```
 
-## Disabling automatism
+so the Web App is at `http://10.42.0.1` and SSH at `pi@10.42.0.1`. The address is fixed and shown in the Web App.
 
-Auto-Hotspot can be enabled or disabled using the Web App or RPC Commands.
+> [!NOTE]
+> Once the hotspot is running it stays up until the next reboot or until you reconnect to a WiFi network
+> manually. NetworkManager does not leave a running access point on its own when a known network comes back.
 
-Disabling the Auto-Hotspot will run the WiFi check again and maintain the last connection state until reboot.
+## Disabling
+
+Switch the hotspot off on the Settings page and press *Apply*. The name and the profile stay stored, but it no longer
+starts automatically, and a running hotspot is stopped.
 
 > [!IMPORTANT]
-> If you disable this feature, you will lose access to the Jukebox if you are not near a known WiFi after reboot!
+> If you disable the hotspot and are not near a known WiFi network after a reboot, you cannot reach the Jukebox over WiFi.
 
 ## Troubleshooting
 
-### AutoHotspot functionality is not working
+### The hotspot switch is not available
 
-Check the `autohotspot.service` status
-
-``` bash
-sudo systemctl status autohotspot.service
-```
-
-and logs
+The Web App shows that the hotspot needs NetworkManager when `nmcli` or `dnsmasq` is missing:
 
 ``` bash
-sudo journalctl -u autohotspot.service -n 50
+command -v nmcli
+ls /usr/sbin/dnsmasq
+sudo apt install network-manager dnsmasq-base
 ```
 
-### Jukebox is not connecting to the known WiFi
+### Check or start the hotspot manually
 
-The script will fall back to the hotspot, ensuring you still have some type of connection.
+``` bash
+nmcli connection show phoniebox-hotspot
+sudo nmcli connection up phoniebox-hotspot
+```
 
-Check your WiFi configuration.
+Starting it manually disconnects the Jukebox from its current WiFi network. Go back with `sudo nmcli connection up <name of your network>`.
 
-### You need to add a new WiFi network to the Raspberry Pi
+### Settings helper
 
-#### Using the command line
-
-Connect to the hotspot and open a terminal. Use the [raspi-config](https://www.raspberrypi.com/documentation/computers/configuration.html#wireless-lan) tool to add the new WiFi.
-
-## Resources
-
-* [Raspberry Connect - Auto WiFi Hotspot Switch](https://www.raspberryconnect.com/projects/65-raspberrypi-hotspot-accesspoints/158-raspberry-pi-auto-wifi-hotspot-switch-direct-connection)
-* [Raspberry Pi - Configuring networking](https://www.raspberrypi.com/documentation/computers/configuration.html#using-the-command-line)
-* dhcpcd / wpa_supplicant
-  * [hostapd](http://w1.fi/hostapd/)
-  * [dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html)
+The Web App changes the hotspot through the root helper `/usr/lib/phoniebox/apply-settings hotspot status|enable|disable`.
+It validates the name and password and writes the profile as a root-only file, so the password never shows up in a process list.

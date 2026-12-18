@@ -333,13 +333,32 @@
       "password-hint": "At least {{count}} characters",
       "cancel": "Cancel",
       "enable": "Enable",
-      "error": "Could not change the Samba setting."
+      "error": "Could not change the Samba setting.",
+      "username-label": "Username",
+      "username-hint": "Letters, digits, . _ - (default: the system user)",
+      "show-password": "Show password",
+      "hide-password": "Hide password",
+      "password-unknown": "Password not stored yet - set it once to display it here.",
+      "change": "Change login",
+      "save": "Save"
     },
     "autohotspot": {
       "title": "Auto Hotspot",
-      "not-installed": "Can be enabled later and configured as well.",
-      "why": "Learn more",
-      "control-label": "Auto Hotspot"
+      "description": "Starts its own Wi-Fi network when no known network is in range, so you can always reach your Phoniebox. A known network always wins.",
+      "control-label": "Auto Hotspot",
+      "ssid": "Network name",
+      "ssid-hint": "Up to 32 characters",
+      "password": "Password",
+      "password-hint": "{{min}} to {{max}} characters, letters, digits and symbols",
+      "keep-password": "Leave empty to keep the current password.",
+      "ip": "Address while connected to the hotspot: {{ip}}",
+      "active": "The hotspot is running right now.",
+      "unavailable": "The hotspot needs NetworkManager, which was not found on this system.",
+      "apply": "Apply",
+      "applying": "Applying…",
+      "saved": "Saved. The hotspot starts automatically when no known network is in range.",
+      "error-load": "Could not load the hotspot settings.",
+      "error-save": "Could not change the hotspot settings."
     },
     "general": {
       "title": "General Settings",
@@ -522,6 +541,41 @@
         "mode_legacy": "Only for existing card collections registered with older versions.",
         "i2c_address": "The default 40 is 0x28."
       }
+    },
+    "backup": {
+      "title": "Settings backup (WebDAV)",
+      "error": "Something went wrong.",
+      "url-label": "WebDAV URL",
+      "url-hint": "Nextcloud: https://host/remote.php/dav/files/USER/ — OpenCloud: https://host/remote.php/webdav/",
+      "username-label": "Username",
+      "password-label": "Password or app password",
+      "password-hint": "Use an app password if your server offers one",
+      "password-keep": "Leave empty to keep the saved password",
+      "directory-label": "Folder on the server",
+      "insecure-tls": "Accept self-signed certificate (not recommended)",
+      "connect": "Save and test connection",
+      "connected": "Connected. Settings saved.",
+      "auto-label": "Back up automatically",
+      "interval-label": "Back up every",
+      "interval-6": "6 hours",
+      "interval-12": "12 hours",
+      "interval-24": "day",
+      "interval-168": "week",
+      "keep-label": "Backups to keep",
+      "last-success": "Last backup: {{time}}",
+      "never": "No backup yet",
+      "last-error": "Last backup failed: {{message}}",
+      "backup-now": "Back up now",
+      "backup-done": "Backup uploaded.",
+      "restore-title": "Restore",
+      "show-backups": "Show available backups",
+      "no-backups": "No backups found in this folder.",
+      "choose-backup": "Backup",
+      "restore": "Restore",
+      "confirm-title": "Restore this backup?",
+      "confirm-text": "Your cards and settings are replaced by the backup (the previous files are kept as *.before-restore). The Phoniebox restarts afterwards. Network and WebDAV connection settings stay as they are.",
+      "cancel": "Cancel",
+      "restored": "Backup restored. The Phoniebox is restarting; reload this page in a moment."
     }
   },
   "setup": {
@@ -535,11 +589,13 @@
       "name": "Name",
       "sharing": "Sharing",
       "finish": "Finish",
-      "reader": "Reader"
+      "reader": "Reader",
+      "hotspot": "Hotspot"
     },
     "welcome": {
       "text": "Welcome! A few quick questions get your Phoniebox ready. You can change everything later in the settings.",
-      "language": "Language"
+      "language": "Language",
+      "restore": "Restore from a backup"
     },
     "name": {
       "label": "Device name",
@@ -565,6 +621,9 @@
     },
     "reader": {
       "text": "Do you use an RFID card reader? Choose it here, or skip with \"No reader\" and set it up later in the settings."
+    },
+    "hotspot": {
+      "text": "Optionally let the Phoniebox open its own Wi-Fi network when no known network is in range. It can be enabled and configured later in the settings."
     }
   }
 }

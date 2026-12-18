@@ -70,3 +70,39 @@ test('switch is disabled when Samba is not installed', async () => {
   await waitFor(() => expect(request).toHaveBeenCalled());
   expect(screen.getByRole('switch')).toBeDisabled();
 });
+
+test('shows the stored login with the password hidden until revealed', async () => {
+  request.mockImplementation(() => Promise.resolve({
+    result: {
+      enabled: true, installed: true, username: 'pi', password: 'secret-pass-1',
+    },
+  }));
+  render(<SettingsSamba />);
+
+  const passwordField = await screen.findByDisplayValue('secret-pass-1');
+  expect(screen.getByDisplayValue('pi')).toBeInTheDocument();
+  expect(passwordField).toHaveAttribute('type', 'password');
+  await userEvent.click(screen.getByLabelText('settings.samba.show-password'));
+  expect(passwordField).toHaveAttribute('type', 'text');
+});
+
+test('changing the login sends the new username and password', async () => {
+  request.mockImplementation((command) => (
+    command === 'getSambaStatus'
+      ? Promise.resolve({ result: { enabled: true, installed: true, username: 'pi', password: 'old-password' } })
+      : status(true)
+  ));
+  render(<SettingsSamba />);
+
+  await userEvent.click(await screen.findByText('settings.samba.change'));
+  const user = screen.getAllByLabelText('settings.samba.username-label').pop();
+  await userEvent.clear(user);
+  await userEvent.type(user, 'music');
+  await userEvent.click(screen.getByText('settings.samba.save'));
+
+  await waitFor(() => expect(request).toHaveBeenCalledWith('setSamba', {
+    enabled: true,
+    password: 'old-password',
+    username: 'music',
+  }));
+});

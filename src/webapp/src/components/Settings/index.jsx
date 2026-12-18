@@ -3,6 +3,7 @@ import { Grid } from '@mui/material';
 
 import SettingsAudio from './audio/index';
 import SettingsAutoHotspot from './autohotspot';
+import SettingsBackup from './backup';
 import SettingsGeneral from './general';
 import SettingsNetwork from './network';
 import SettingsRfid from './rfid';
@@ -61,6 +62,9 @@ const Settings = () => {
       </Grid>
       <Grid>
         <SettingsSamba />
+      </Grid>
+      <Grid>
+        <SettingsBackup />
       </Grid>
     </Grid>
   );

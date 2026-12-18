@@ -349,78 +349,6 @@ def wlan_disable_power_down(card=None):
         logger.error(f"{ret.stdout}")
 
 
-@plugin.register
-def get_autohotspot_status():
-    """Get the status of the auto hotspot feature"""
-    status = 'not-installed'
-
-    if os.path.isfile("/etc/systemd/system/autohotspot.service"):
-        status = 'inactive'
-
-        ret = subprocess.run(['systemctl', 'is-active', 'autohotspot.timer'],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
-                            stdin=subprocess.DEVNULL)
-        # 0 = active, 3 = inactive
-        if ret.returncode == 0 or ret.returncode == 3:
-            try:
-                status = ret.stdout.decode().strip()
-            except Exception as e:
-                logger.error(f"{e.__class__.__name__}: {e}")
-                return {'error': {'code': -1, 'message': e}}
-        else:
-            msg = f"Error 'get_autohotspot_status': {ret.stdout} (Code: {ret.returncode})"
-            logger.error(msg)
-            return {'error': {'code': -1, 'message': msg}}
-
-    return status
-
-
-@plugin.register()
-def stop_autohotspot():
-    """Stop auto hotspot functionality
-
-    Stopping and disabling the timer and running the service one last time manually
-    """
-    if os.path.isfile("/etc/systemd/system/autohotspot.service"):
-        # Stop timer
-        subprocess.run(['sudo', '/usr/bin/systemctl', 'stop', 'autohotspot.timer'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-        # Prevent start after system restart
-        subprocess.run(['sudo', '/usr/bin/systemctl', 'disable', 'autohotspot.timer'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-        # Prevent start after system restart (should always be disabled, but make sure)
-        subprocess.run(['sudo', '/usr/bin/systemctl', 'disable', 'autohotspot.service'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-
-        subprocess.run(['sudo', '/usr/bin/systemctl', 'start', 'autohotspot.service'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-
-        return 'inactive'
-    else:
-        logger.info("Skipping since no autohotspot functionality is installed.")
-        return 'not-installed'
-
-
-@plugin.register()
-def start_autohotspot():
-    """Start auto hotspot functionality
-
-    Enabling and starting the timer (timer will start the service)
-    """
-    if os.path.isfile("/etc/systemd/system/autohotspot.service"):
-        # Enable start after system restart
-        subprocess.run(['sudo', '/usr/bin/systemctl', 'enable', 'autohotspot.timer'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-        # Start timer (starts the service immediately)
-        subprocess.run(['sudo', '/usr/bin/systemctl', 'start', 'autohotspot.timer'],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
-
-        return 'active'
-    else:
-        logger.info("Skipping since no autohotspot functionality is installed.")
-        return 'not-installed'
-
-
 # ---------------------------------------------------------------------------
 # Privileged settings, applied through the root helper
 # ---------------------------------------------------------------------------
@@ -448,13 +376,41 @@ def get_samba_status():
 
 
 @plugin.register
-def set_samba(enabled, password=None):
-    """Enable (password required) or disable the Samba file share"""
+def set_samba(enabled, password=None, username=None):
+    """Enable (password required) or disable the Samba file share
+
+    Enabling again changes the login. The user name defaults to the Linux user running the Jukebox.
+    """
     if not enabled:
         return _apply_settings('samba', 'disable')
     if not isinstance(password, str):
         raise ValueError('A password is required to enable Samba')
-    return _apply_settings('samba', 'enable', stdin=password + '\n')
+    if username is not None and not isinstance(username, str):
+        raise ValueError('The user name must be text')
+    return _apply_settings('samba', 'enable', stdin=password + '\n' + (username or '') + '\n')
+
+
+@plugin.register
+def get_hotspot_status():
+    """Get the Wi-Fi hotspot state: available, configured, enabled, active, ssid and its fixed ip
+
+    The hotspot is a fallback: it only comes up when no known Wi-Fi network is in range.
+    The password is never returned.
+    """
+    return _apply_settings('hotspot', 'status')
+
+
+@plugin.register
+def set_hotspot(enabled, ssid=None, password=None):
+    """Enable (network name and password required) or disable the Wi-Fi hotspot
+
+    Enabling does not switch the current connection, so the Web App stays reachable.
+    """
+    if not enabled:
+        return _apply_settings('hotspot', 'disable')
+    if not isinstance(ssid, str) or not isinstance(password, str):
+        raise ValueError('A network name and a password are required to enable the hotspot')
+    return _apply_settings('hotspot', 'enable', stdin=f'{ssid}\n{password}\n')
 
 
 @plugin.register

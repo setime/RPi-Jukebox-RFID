@@ -34,6 +34,11 @@ const answers = (setupState, sambaEnabled = false) => (command) => {
   if (command === 'getSambaStatus') {
     return Promise.resolve({ result: { installed: true, enabled: sambaEnabled } });
   }
+  if (command === 'getHotspotStatus') {
+    return Promise.resolve({
+      result: { available: true, configured: false, enabled: false, active: false, ssid: '', ip: '10.42.0.1' },
+    });
+  }
   if (command === 'getReaderSettings') return Promise.resolve({ result: readerSettings });
   if (command === 'getInterfaceStatus') {
     return Promise.resolve({ result: { spi: { available: true, enabled: false } } });
@@ -95,6 +100,11 @@ test('walks through the steps, applies the settings and offers a restart', async
     enabled: true,
     password: 'long-enough-1',
   });
+
+  // Hotspot left off: nothing is applied.
+  await userEvent.click(await screen.findByText('setup.hotspot.text'));
+  await userEvent.click(screen.getByText('setup.next'));
+  expect(request).not.toHaveBeenCalledWith('setHotspot', expect.anything());
 
   // No reader chosen: nothing is applied.
   await userEvent.click(await screen.findByText('setup.reader.text'));
@@ -165,6 +175,11 @@ test('reviewing walks through the steps and only applies what was changed', asyn
   await userEvent.click(screen.getByText('setup.next'));
   expect(request).not.toHaveBeenCalledWith('setSamba', expect.anything());
 
+  // Hotspot left off: nothing is applied.
+  await userEvent.click(await screen.findByText('setup.hotspot.text'));
+  await userEvent.click(screen.getByText('setup.next'));
+  expect(request).not.toHaveBeenCalledWith('setHotspot', expect.anything());
+
   // Reader is unchanged: nothing is applied.
   await userEvent.click(await screen.findByText('setup.reader.text'));
   await userEvent.click(screen.getByText('setup.next'));
@@ -215,6 +230,8 @@ test('a fresh install cannot be dismissed by accident', async () => {
 const goToReaderStep = async () => {
   await userEvent.click(await screen.findByText('setup.next'));
   await userEvent.click(screen.getByText('setup.next'));
+  await userEvent.click(screen.getByText('setup.next'));
+  await screen.findByText('setup.hotspot.text');
   await userEvent.click(screen.getByText('setup.next'));
   await screen.findByText('setup.reader.text');
 };
@@ -273,4 +290,63 @@ test('a failing reader install shows the error and stays on the step', async () 
 
   expect(await screen.findByText('no network')).toBeInTheDocument();
   expect(request).not.toHaveBeenCalledWith('setReader', expect.anything());
+});
+
+const goToHotspotStep = async () => {
+  await userEvent.click(await screen.findByText('setup.next'));
+  await userEvent.click(screen.getByText('setup.next'));
+  await userEvent.click(screen.getByText('setup.next'));
+  await screen.findByText('setup.hotspot.text');
+};
+
+test('the hotspot step is optional and changes nothing when left off', async () => {
+  request.mockImplementation(answers({ done: false, existing: false }));
+  render(<SetupWizard />);
+  await goToHotspotStep();
+
+  await userEvent.click(screen.getByText('setup.next'));
+
+  await screen.findByText('setup.reader.text');
+  expect(request).not.toHaveBeenCalledWith('setHotspot', expect.anything());
+});
+
+test('enabling the hotspot needs a valid password, then saves name and password', async () => {
+  request.mockImplementation(answers({ done: false, existing: false }));
+  render(<SetupWizard />);
+  await goToHotspotStep();
+
+  await userEvent.click(screen.getByRole('switch'));
+  expect(screen.getByDisplayValue('Phoniebox')).toBeInTheDocument();
+  expect(screen.getByText('settings.autohotspot.ip')).toBeInTheDocument();
+  expect(screen.getByText('setup.next').closest('button')).toBeDisabled();
+
+  await userEvent.type(screen.getByLabelText('settings.autohotspot.password'), 'short');
+  expect(screen.getByText('setup.next').closest('button')).toBeDisabled();
+
+  await userEvent.type(screen.getByLabelText('settings.autohotspot.password'), 'enough');
+  await userEvent.click(screen.getByText('setup.next'));
+
+  await screen.findByText('setup.reader.text');
+  expect(request).toHaveBeenCalledWith('setHotspot', {
+    enabled: true,
+    ssid: 'Phoniebox',
+    password: 'shortenough',
+  });
+});
+
+test('a failing hotspot change shows the backend error and stays on the step', async () => {
+  request.mockImplementation((command) => (
+    command === 'setHotspot'
+      ? Promise.resolve({ error: 'The hotspot needs NetworkManager and dnsmasq.' })
+      : answers({ done: false, existing: false })(command)
+  ));
+  render(<SetupWizard />);
+  await goToHotspotStep();
+
+  await userEvent.click(screen.getByRole('switch'));
+  await userEvent.type(screen.getByLabelText('settings.autohotspot.password'), 'longenough');
+  await userEvent.click(screen.getByText('setup.next'));
+
+  expect(await screen.findByText('The hotspot needs NetworkManager and dnsmasq.')).toBeInTheDocument();
+  expect(screen.getByText('setup.hotspot.text')).toBeInTheDocument();
 });

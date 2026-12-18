@@ -3,6 +3,9 @@
 %phoniebox ALL=(root) NOPASSWD: /usr/lib/phoniebox/apply-settings samba status, \
     /usr/lib/phoniebox/apply-settings samba enable, \
     /usr/lib/phoniebox/apply-settings samba disable, \
+    /usr/lib/phoniebox/apply-settings hotspot status, \
+    /usr/lib/phoniebox/apply-settings hotspot enable, \
+    /usr/lib/phoniebox/apply-settings hotspot disable, \
     /usr/lib/phoniebox/apply-settings hostname get, \
     /usr/lib/phoniebox/apply-settings hostname set, \
     /usr/lib/phoniebox/apply-settings interface status, \

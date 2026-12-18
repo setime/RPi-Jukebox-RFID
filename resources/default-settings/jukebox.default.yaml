@@ -16,6 +16,7 @@ modules:
     rfid: rfid.reader
     timers: timers
     host: hostif.linux
+    backup: backup
     bluetooth_audio_buttons: controls.bluetooth_audio_buttons
     gpio: gpio.gpioz.plugin
     sync_rfidcards: synchronisation.rfidcards

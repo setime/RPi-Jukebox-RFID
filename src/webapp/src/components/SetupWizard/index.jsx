@@ -20,6 +20,8 @@ import {
 } from '@mui/material';
 
 import request from '../../utils/request';
+import BackupPanel from '../Backup';
+import { HotspotFields, useHotspotSettings } from '../Hotspot';
 import { ReaderFields, isConfigValid, useReaderSettings } from '../RfidReader';
 import {
   MIN_SAMBA_PASSWORD_LENGTH,
@@ -29,7 +31,7 @@ import {
 } from './validation';
 
 const LANGUAGES = { en: 'English', de: 'Deutsch' };
-const STEPS = ['welcome', 'name', 'sharing', 'reader', 'finish'];
+const STEPS = ['welcome', 'name', 'sharing', 'hotspot', 'reader', 'finish'];
 
 const SetupWizard = () => {
   const { t, i18n } = useTranslation();
@@ -42,7 +44,9 @@ const SetupWizard = () => {
   const [error, setError] = useState(null);
   const [needsReboot, setNeedsReboot] = useState(false);
   const [needsRestart, setNeedsRestart] = useState(false);
+  const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const reader = useReaderSettings();
+  const hotspot = useHotspotSettings();
   // An existing configuration is only touched after the user chose to review it.
   const [hasExisting, setHasExisting] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -121,6 +125,16 @@ const SetupWizard = () => {
       }
     }
 
+    if (name === 'hotspot' && hotspot.isDirty) {
+      setIsBusy(true);
+      const { error: hotspotError } = await hotspot.save();
+      setIsBusy(false);
+      if (hotspotError) {
+        setError(hotspotError);
+        return;
+      }
+    }
+
     if (name === 'reader' && reader.isDirty) {
       setIsBusy(true);
       const { error: readerError, rebootRequired } = await reader.save();
@@ -139,6 +153,7 @@ const SetupWizard = () => {
   const canContinue = () => {
     if (isBusy) return false;
     if (STEPS[step] === 'name') return isValidHostname(hostname);
+    if (STEPS[step] === 'hotspot') return !hotspot.isLoading && hotspot.isValid;
     if (STEPS[step] === 'reader') return !reader.isLoading && isConfigValid(reader);
     if (STEPS[step] === 'sharing' && sambaEnabled) {
       // A running share keeps its password unless a new one is typed.
@@ -157,6 +172,7 @@ const SetupWizard = () => {
   const showExistingQuestion = hasExisting && !isReviewing;
 
   return (
+    <>
     <Dialog
       open={isOpen}
       fullWidth
@@ -194,6 +210,9 @@ const SetupWizard = () => {
                 <MenuItem key={code} value={code}>{label}</MenuItem>
               ))}
             </TextField>
+            <Button sx={{ marginTop: 2 }} onClick={() => setIsRestoreOpen(true)}>
+              {t('setup.welcome.restore')}
+            </Button>
           </Box>
         )}
 
@@ -232,6 +251,15 @@ const SetupWizard = () => {
                 onChange={event => setSambaPassword(event.target.value)}
               />
             )}
+          </Box>
+        )}
+
+        {!showExistingQuestion && STEPS[step] === 'hotspot' && (
+          <Box>
+            <DialogContentText sx={{ marginBottom: 2 }}>{t('setup.hotspot.text')}</DialogContentText>
+            {hotspot.loadError
+              ? <Alert severity="error">{hotspot.loadError}</Alert>
+              : <HotspotFields settings={hotspot} disabled={isBusy} />}
           </Box>
         )}
 
@@ -283,6 +311,16 @@ const SetupWizard = () => {
         )}
       </DialogActions>
     </Dialog>
+    <Dialog open={isRestoreOpen} fullWidth maxWidth="sm" onClose={() => setIsRestoreOpen(false)}>
+      <DialogTitle>{t('setup.welcome.restore')}</DialogTitle>
+      <DialogContent>
+        <BackupPanel showSchedule={false} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setIsRestoreOpen(false)}>{t('setup.back')}</Button>
+      </DialogActions>
+    </Dialog>
+    </>
   );
 };
 

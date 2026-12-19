@@ -288,16 +288,18 @@
       "episodes": {
         "search": "Search episodes",
         "save": "Save for offline",
-        "saved": "Saved on the Phoniebox",
         "save-latest": "Save latest {{count}}",
         "save-all": "Save all ({{count}})",
         "saving": "Saving “{{title}}” – {{queued}} more waiting",
         "failed": "{{count}} episode(s) could not be saved: {{reason}}",
-        "select": "Select",
-        "done": "Done",
         "select-all": "Select all ({{count}})",
-        "select-none": "Select none",
-        "save-selected": "Save selected ({{count}})"
+        "save-selected": "Save selected ({{count}})",
+        "delete": "Delete saved copy",
+        "delete-saved": "Delete saved ({{count}})",
+        "delete-dialog": {
+          "title": "Delete {{count}} saved episode(s)?",
+          "description": "The files are removed from the Phoniebox. The episodes stay in the podcast and can be played online or saved again."
+        }
       }
     }
   },

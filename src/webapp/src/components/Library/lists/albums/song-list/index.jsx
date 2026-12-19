@@ -15,7 +15,9 @@ import SongListHeader from './song-list-header';
 import SongListHeadline from './song-list-headline';
 import SongListControls from './song-list-controls';
 import SongListItem from './song-list-item';
+import DeleteEpisodesDialog from './delete-episodes-dialog';
 import WebEpisodeTools, { useWebDownloads } from './web-tools';
+import { deleteWebDownloads } from '../../../../../utils/web-api';
 
 const SongList = ({
   isSelecting,
@@ -34,8 +36,8 @@ const SongList = ({
   const [isLoading, setIsLoading] = useState(true);
 
   const [filter, setFilter] = useState('');
-  const [batchMode, setBatchMode] = useState(false);
   const [selectedUrls, setSelectedUrls] = useState(() => new Set());
+  const [deleteTargets, setDeleteTargets] = useState([]);
   const [reloadNumber, setReloadNumber] = useState(0);
   const isWeb = provider === 'web';
   const isPodcast = isWeb && contentUri?.startsWith('web:podcast:');
@@ -67,9 +69,10 @@ const SongList = ({
 
   const isSaveable = (song) => !song.downloaded && !downloads.pending.has(song.file);
 
-  const toggleBatch = () => {
-    setBatchMode((value) => !value);
-    setSelectedUrls(new Set());
+  const deleteEpisodes = async (episodes) => {
+    await deleteWebDownloads(episodes.map(({ file }) => file));
+    setDeleteTargets([]);
+    reloadSongs();
   };
 
   const toggleSelected = (url) => setSelectedUrls((urls) => {
@@ -81,7 +84,6 @@ const SongList = ({
 
   const saveSelected = async () => {
     const urls = [...selectedUrls];
-    setBatchMode(false);
     setSelectedUrls(new Set());
     await downloads.start({ urls }, urls);
   };
@@ -113,19 +115,19 @@ const SongList = ({
       />
       {isPodcast &&
         <WebEpisodeTools
-          batchMode={batchMode}
           disabled={songs.length === 0}
           downloads={downloads}
           filter={filter}
           onFilterChange={setFilter}
+          onDeleteSaved={() => setDeleteTargets(songs.filter(({ downloaded }) => downloaded))}
           onSaveSelected={saveSelected}
           onSelectAll={() => setSelectedUrls(
             selectedUrls.size >= saveableVisible.length
               ? new Set()
               : new Set(saveableVisible.map(({ file }) => file)),
           )}
-          onToggleBatch={toggleBatch}
           saveableCount={saveableVisible.length}
+          savedCount={songs.filter(({ downloaded }) => downloaded).length}
           selectedCount={selectedUrls.size}
           songCount={songs.length}
         />
@@ -146,9 +148,10 @@ const SongList = ({
               {visibleSongs.map(song =>
                 <SongListItem
                   key={song.file || song.track}
-                  batchMode={batchMode}
+                          onDelete={() => setDeleteTargets([song])}
                   onDownload={isPodcast ? () => downloads.start({ urls: [song.file] }, [song.file]) : undefined}
                   onToggleSelected={() => toggleSelected(song.file)}
+                  selectable={isPodcast}
                   selected={selectedUrls.has(song.file)}
                   isDownloading={downloads.pending.has(song.file)}
                   song={song}
@@ -162,6 +165,12 @@ const SongList = ({
           <Typography>{`${t('library.albums.no-songs-in-album')} 🤔`}</Typography>
         }
       </Grid>
+      <DeleteEpisodesDialog
+        episodes={deleteTargets}
+        onClose={() => setDeleteTargets([])}
+        onDelete={deleteEpisodes}
+        open={deleteTargets.length > 0}
+      />
     </Grid>
   );
 }

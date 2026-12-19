@@ -42,6 +42,10 @@ class WebCtrl:
         return self._service.download(content_uri, urls, latest)
 
     @plugs.tag
+    def delete_downloads(self, urls):
+        return self._service.delete_downloads(urls)
+
+    @plugs.tag
     def get_downloads(self):
         return self._service.downloads()
 

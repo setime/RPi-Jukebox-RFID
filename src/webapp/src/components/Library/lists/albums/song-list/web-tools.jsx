@@ -5,12 +5,14 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
+  FormControlLabel,
   LinearProgress,
   TextField,
   Typography,
 } from '@mui/material';
 
-import CheckBoxIcon from '@mui/icons-material/CheckBox';
+import DeleteIcon from '@mui/icons-material/Delete';
 import DownloadIcon from '@mui/icons-material/Download';
 
 import {
@@ -92,15 +94,15 @@ const percent = (active) => (
 );
 
 const WebEpisodeTools = ({
-  batchMode = false,
   disabled,
   downloads,
   filter,
   onFilterChange,
+  onDeleteSaved,
   onSaveSelected,
   onSelectAll,
-  onToggleBatch,
   saveableCount = 0,
+  savedCount = 0,
   selectedCount = 0,
   songCount,
 }) => {
@@ -139,44 +141,46 @@ const WebEpisodeTools = ({
         >
           {t('library.web.episodes.save-all', { count: songCount })}
         </Button>
-        <Button
-          color={batchMode ? 'primary' : 'inherit'}
-          disabled={disabled}
-          onClick={onToggleBatch}
-          startIcon={<CheckBoxIcon />}
-          sx={{ minHeight: 44 }}
-          variant={batchMode ? 'contained' : 'outlined'}
-        >
-          {batchMode ? t('library.web.episodes.done') : t('library.web.episodes.select')}
-        </Button>
         {busy &&
           <Button onClick={downloads.cancel} sx={{ minHeight: 44 }}>
             {t('general.buttons.cancel')}
           </Button>
         }
       </Box>
-      {batchMode &&
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, marginTop: 1 }}>
+      <Box sx={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 1, marginTop: 1 }}>
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={saveableCount > 0 && selectedCount >= saveableCount}
+              disabled={saveableCount === 0}
+              indeterminate={selectedCount > 0 && selectedCount < saveableCount}
+              onChange={onSelectAll}
+            />
+          }
+          label={t('library.web.episodes.select-all', { count: saveableCount })}
+          sx={{ marginLeft: 0 }}
+        />
+        <Button
+          disabled={selectedCount === 0 || busy}
+          onClick={onSaveSelected}
+          startIcon={<DownloadIcon />}
+          sx={{ minHeight: 44 }}
+          variant="contained"
+        >
+          {t('library.web.episodes.save-selected', { count: selectedCount })}
+        </Button>
+        {savedCount > 0 &&
           <Button
-            disabled={saveableCount === 0}
-            onClick={onSelectAll}
+            color="error"
+            disabled={busy}
+            onClick={onDeleteSaved}
+            startIcon={<DeleteIcon />}
             sx={{ minHeight: 44 }}
           >
-            {selectedCount >= saveableCount && saveableCount > 0
-              ? t('library.web.episodes.select-none')
-              : t('library.web.episodes.select-all', { count: saveableCount })}
+            {t('library.web.episodes.delete-saved', { count: savedCount })}
           </Button>
-          <Button
-            disabled={selectedCount === 0 || busy}
-            onClick={onSaveSelected}
-            startIcon={<DownloadIcon />}
-            sx={{ minHeight: 44 }}
-            variant="contained"
-          >
-            {t('library.web.episodes.save-selected', { count: selectedCount })}
-          </Button>
-        </Box>
-      }
+        }
+      </Box>
       {downloads.error &&
         <Alert severity="error" sx={{ marginTop: 1 }}>{downloads.error}</Alert>
       }

@@ -346,3 +346,60 @@ def test_coordinator_routes_web_content_to_mpd_playback(tmp_path, library):
     assert coordinator.list_albums() == [{'album': 'Local'}]  # not duplicated by the web source
     assert [s['id'] for s in coordinator.list_library_sources()] == ['web']
     assert coordinator.list_library_items(provider='web') == [item]
+
+
+# --- deleting offline copies -----------------------------------------------------------------------
+
+def downloaded_service(tmp_path, library, update=None):
+    service, item, routes = feed_with_audio(library, tmp_path, update)
+    service.download(item['content_uri'])
+    wait_for_downloads(service)
+    return service, item
+
+
+def test_delete_removes_the_file_and_the_empty_show_folder(tmp_path, library):
+    update = Mock()
+    service, item = downloaded_service(tmp_path, library)
+    service._update_callback = update
+    folder = library / 'Podcasts' / 'Ohrenbär'
+    assert len(list(folder.glob('*.mp3'))) == 2
+
+    assert service.delete_downloads(['https://cdn/ep2.mp3?x=1']) == {'removed': 1, 'missing': 0}
+    assert len(list(folder.glob('*.mp3'))) == 1
+    assert service.local_file('https://cdn/ep2.mp3?x=1') is None
+    assert service.list_songs(item['content_uri'])[0]['downloaded'] is False
+    update.assert_called_once()
+
+    service.delete_downloads(['https://cdn/ep1.mp3'])
+    assert not (library / 'Podcasts').exists()  # empty show and Podcasts folders are cleaned up
+    assert library.exists()
+
+
+def test_delete_keeps_the_folder_when_other_files_are_in_it(tmp_path, library):
+    service, _ = downloaded_service(tmp_path, library)
+    folder = library / 'Podcasts' / 'Ohrenbär'
+    (folder / 'mine.mp3').write_text('user file')
+
+    service.delete_downloads(['https://cdn/ep2.mp3?x=1', 'https://cdn/ep1.mp3'])
+
+    assert [p.name for p in folder.iterdir()] == ['mine.mp3']
+
+
+def test_delete_forgets_files_that_are_already_gone(tmp_path, library):
+    service, _ = downloaded_service(tmp_path, library)
+    for mp3 in (library / 'Podcasts').rglob('*.mp3'):
+        mp3.unlink()
+
+    assert service.delete_downloads(['https://cdn/ep1.mp3', 'https://never-saved/x.mp3']) == {
+        'removed': 0, 'missing': 1}
+    assert service.store.download_path('https://cdn/ep1.mp3') is None
+
+
+def test_delete_never_leaves_the_music_library(tmp_path, library):
+    service, _ = downloaded_service(tmp_path, library)
+    outside = tmp_path / 'outside.mp3'
+    outside.write_text('keep me')
+    service.store.set_download('https://evil/x.mp3', '../outside.mp3')
+
+    assert service.delete_downloads(['https://evil/x.mp3']) == {'removed': 0, 'missing': 1}
+    assert outside.read_text() == 'keep me'

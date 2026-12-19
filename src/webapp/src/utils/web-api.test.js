@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import request from './request';
 import {
   addWebSource,
+  deleteWebDownloads,
   downloadWebEpisodes,
   getWebDownloads,
   messageOf,
@@ -44,6 +45,7 @@ test('remove, download and status use the matching commands', async () => {
   await removeWebSources(['web:podcast:a']);
   await downloadWebEpisodes('web:podcast:a', { latest: 5 });
   await getWebDownloads();
+  await deleteWebDownloads(['https://cdn/ep.mp3']);
 
   expect(request).toHaveBeenNthCalledWith(1, 'webRemoveSources', { content_uris: ['web:podcast:a'] });
   expect(request).toHaveBeenNthCalledWith(2, 'webDownload', {
@@ -52,4 +54,5 @@ test('remove, download and status use the matching commands', async () => {
     latest: 5,
   });
   expect(request).toHaveBeenNthCalledWith(3, 'webGetDownloads', undefined);
+  expect(request).toHaveBeenNthCalledWith(4, 'webDeleteDownloads', { urls: ['https://cdn/ep.mp3'] });
 });

@@ -31,18 +31,22 @@ test('plays the episode through the web provider and shows date, show and length
   expect(request).toHaveBeenCalledWith('play_single', { song_url: 'https://cdn/ep.mp3', provider: 'web' });
 });
 
-test('episodes can be saved offline, saved ones show a check instead', async () => {
+test('episodes can be saved offline, saved ones offer to delete the copy instead', async () => {
   const onDownload = vi.fn();
+  const onDelete = vi.fn();
   const user = userEvent.setup();
-  const { rerender } = render(<SongListItem onDownload={onDownload} song={song} />);
+  const { rerender } = render(<SongListItem onDelete={onDelete} onDownload={onDownload} song={song} />);
 
   await user.click(screen.getByRole('button', { name: 'save' }));
   expect(onDownload).toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'delete' })).not.toBeInTheDocument();
   expect(request).not.toHaveBeenCalled(); // saving must not start playback
 
-  rerender(<SongListItem onDownload={onDownload} song={{ ...song, downloaded: true }} />);
+  rerender(<SongListItem onDelete={onDelete} onDownload={onDownload} song={{ ...song, downloaded: true }} />);
   expect(screen.queryByRole('button', { name: 'save' })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('saved')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'delete' }));
+  expect(onDelete).toHaveBeenCalledTimes(1);
+  expect(request).not.toHaveBeenCalled(); // deleting must not start playback
 });
 
 test('lists without a save handler (streams, local music) show no save button', () => {
@@ -63,31 +67,30 @@ test('picking an episode for a card registers it instead of playing', async () =
   expect(request).not.toHaveBeenCalled();
 });
 
-test('in batch mode a click ticks the episode instead of playing it', async () => {
+test('a checkbox ticks the episode without playing it', async () => {
   const onToggleSelected = vi.fn();
   const user = userEvent.setup();
   const { rerender } = render(
-    <SongListItem batchMode onDownload={vi.fn()} onToggleSelected={onToggleSelected} song={song} />,
+    <SongListItem onToggleSelected={onToggleSelected} selectable song={song} />,
   );
 
-  expect(screen.queryByRole('button', { name: 'save' })).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: 'Wolle' })).not.toBeChecked();
-  await user.click(screen.getByText('Wolle'));
+  await user.click(screen.getByRole('checkbox', { name: 'Wolle' }));
   expect(onToggleSelected).toHaveBeenCalledTimes(1);
   expect(request).not.toHaveBeenCalled();
 
-  rerender(<SongListItem batchMode onToggleSelected={onToggleSelected} selected song={song} />);
+  rerender(<SongListItem onToggleSelected={onToggleSelected} selectable selected song={song} />);
   expect(screen.getByRole('checkbox', { name: 'Wolle' })).toBeChecked();
+
+  await user.click(screen.getByText('Wolle')); // the title still plays
+  expect(request).toHaveBeenCalledWith('play_single', { song_url: 'https://cdn/ep.mp3', provider: 'web' });
 });
 
-test('episodes that are already saved cannot be ticked', async () => {
-  const onToggleSelected = vi.fn();
-  const user = userEvent.setup();
-  render(<SongListItem batchMode onToggleSelected={onToggleSelected} song={{ ...song, downloaded: true }} />);
-
+test('saved episodes show a ticked, disabled checkbox; other lists have none', () => {
+  const { rerender } = render(<SongListItem selectable song={{ ...song, downloaded: true }} />);
   expect(screen.getByRole('checkbox', { name: 'Wolle' })).toBeChecked();
-  const row = screen.getByText('Wolle').closest('[role="button"], div.MuiListItemButton-root');
-  expect(row).toHaveAttribute('aria-disabled', 'true');
-  await expect(user.click(row)).rejects.toThrow(/pointer-events/);
-  expect(onToggleSelected).not.toHaveBeenCalled();
+  expect(screen.getByRole('checkbox', { name: 'Wolle' })).toBeDisabled();
+
+  rerender(<SongListItem song={song} />);
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });

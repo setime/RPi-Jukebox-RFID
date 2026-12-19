@@ -288,16 +288,18 @@
       "episodes": {
         "search": "Folgen durchsuchen",
         "save": "Offline speichern",
-        "saved": "Auf der Phoniebox gespeichert",
         "save-latest": "Neueste {{count}} speichern",
         "save-all": "Alle speichern ({{count}})",
         "saving": "Speichere „{{title}}“ – {{queued}} weitere warten",
         "failed": "{{count}} Folge(n) konnten nicht gespeichert werden: {{reason}}",
-        "select": "Auswählen",
-        "done": "Fertig",
         "select-all": "Alle auswählen ({{count}})",
-        "select-none": "Keine auswählen",
-        "save-selected": "Ausgewählte speichern ({{count}})"
+        "save-selected": "Ausgewählte speichern ({{count}})",
+        "delete": "Gespeicherte Kopie löschen",
+        "delete-saved": "Gespeicherte löschen ({{count}})",
+        "delete-dialog": {
+          "title": "{{count}} gespeicherte Folge(n) löschen?",
+          "description": "Die Dateien werden von der Phoniebox entfernt. Die Folgen bleiben im Podcast und können online abgespielt oder erneut gespeichert werden."
+        }
       }
     }
   },

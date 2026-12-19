@@ -429,6 +429,11 @@ const commands = {
     plugin: 'web',
     method: 'download',
   },
+  webDeleteDownloads: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'delete_downloads',
+  },
   webGetDownloads: {
     _package: 'player',
     plugin: 'web',

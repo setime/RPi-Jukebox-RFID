@@ -30,6 +30,8 @@ const downloadWebEpisodes = (contentUri, { urls, latest } = {}) => call('webDown
   latest,
 });
 
+const deleteWebDownloads = (urls) => call('webDeleteDownloads', { urls });
+
 const getWebDownloads = () => call('webGetDownloads');
 
 const cancelWebDownloads = () => call('webCancelDownloads');
@@ -37,6 +39,7 @@ const cancelWebDownloads = () => call('webCancelDownloads');
 export {
   addWebSource,
   cancelWebDownloads,
+  deleteWebDownloads,
   downloadWebEpisodes,
   getWebDownloads,
   getWebSuggestions,

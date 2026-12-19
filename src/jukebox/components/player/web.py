@@ -247,6 +247,11 @@ class WebLibraryStore:
             self._data['downloads'][url] = relative_path
             self._save()
 
+    def forget_download(self, url):
+        with self._lock:
+            if self._data['downloads'].pop(url, None) is not None:
+                self._save()
+
 
 class WebService:
     """Catalog, search and offline copies of podcasts and streams"""
@@ -494,6 +499,43 @@ class WebService:
                 self._worker = threading.Thread(target=self._run_downloads, name='WebDownloads', daemon=True)
                 self._worker.start()
         return {'queued': queued}
+
+    def delete_downloads(self, urls):
+        """Delete offline copies saved by the Phoniebox. Entries whose file is already gone are just forgotten.
+
+        Only files that are recorded as downloads and lie inside the music library are ever removed.
+        """
+        library = Path(self._music_library_path()).resolve()
+        removed = missing = 0
+        for url in urls:
+            relative = self.store.download_path(url)
+            if not relative:
+                continue
+            target = (library / relative).resolve()
+            if target.is_relative_to(library) and target.is_file():
+                target.unlink()
+                removed += 1
+                self._prune_empty_folders(target.parent, library)
+            else:
+                missing += 1
+            self.store.forget_download(url)
+        if removed and self._update_callback:
+            try:
+                self._update_callback()
+            except Exception as error:
+                logger.warning(f'Could not refresh the music library: {error}')
+        return {'removed': removed, 'missing': missing}
+
+    @staticmethod
+    def _prune_empty_folders(folder, library):
+        """Remove the show folder (and ``Podcasts``) once nothing but our own leftovers is in it"""
+        stop = library
+        while folder != stop and folder.is_relative_to(library / DOWNLOAD_FOLDER):
+            try:
+                folder.rmdir()
+            except OSError:
+                return
+            folder = folder.parent
 
     def downloads(self):
         with self._download_lock:

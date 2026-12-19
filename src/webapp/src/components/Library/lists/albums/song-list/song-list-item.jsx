@@ -7,24 +7,24 @@ import {
   IconButton,
   ListItem,
   ListItemButton,
-  ListItemIcon,
   ListItemText,
 } from '@mui/material';
 
 import DownloadIcon from '@mui/icons-material/Download';
-import DownloadDoneIcon from '@mui/icons-material/DownloadDone';
+import DeleteIcon from '@mui/icons-material/Delete';
 
 import { toHHMMSS } from '../../../../../utils/utils';
 import request from '../../../../../utils/request'
 
 const SongListItem = ({
-  batchMode = false,
   isDownloading = false,
   isSelecting,
+  onDelete,
   onDownload,
   onToggleSelected,
   registerMusicToCard,
   selected = false,
+  selectable = false,
   song,
 }) => {
   const { t } = useTranslation();
@@ -51,13 +51,17 @@ const SongListItem = ({
   return (
     <ListItem
       disablePadding
-      secondaryAction={onDownload && !isSelecting && !batchMode &&
+      secondaryAction={onDownload && !isSelecting &&
         (downloaded
-          ? <DownloadDoneIcon
-              aria-label={t('library.web.episodes.saved')}
-              color="primary"
-              titleAccess={t('library.web.episodes.saved')}
-            />
+          ? <IconButton
+              aria-label={t('library.web.episodes.delete')}
+              edge="end"
+              onClick={onDelete}
+              size="large"
+              title={t('library.web.episodes.delete')}
+            >
+              <DeleteIcon />
+            </IconButton>
           : <IconButton
               aria-label={t('library.web.episodes.save')}
               disabled={isDownloading}
@@ -70,26 +74,19 @@ const SongListItem = ({
             </IconButton>)
       }
     >
+      {selectable && !isSelecting &&
+        <Checkbox
+          checked={selected || Boolean(downloaded)}
+          disabled={Boolean(downloaded) || isDownloading}
+          onChange={onToggleSelected}
+          slotProps={{ input: { 'aria-label': title } }}
+          sx={{ marginLeft: 0.5 }}
+        />
+      }
       <ListItemButton
-        disabled={batchMode && (downloaded || isDownloading)}
         role={undefined}
-        onClick={() => {
-          if (batchMode) onToggleSelected();
-          else if (isSelecting) registerSongToCard();
-          else playSingle();
-        }}
+        onClick={() => (isSelecting ? registerSongToCard() : playSingle())}
       >
-        {batchMode &&
-          <ListItemIcon sx={{ minWidth: 40 }}>
-            <Checkbox
-              checked={selected || Boolean(downloaded)}
-              disableRipple
-              edge="start"
-              slotProps={{ input: { 'aria-label': title } }}
-              tabIndex={-1}
-            />
-          </ListItemIcon>
-        }
         <ListItemText
           primary={title || t('library.albums.unknown-title')}
           secondary={[date, artist || t('library.albums.unknown-artist'), duration ? toHHMMSS(duration) : null].filter(Boolean).join(' • ')}

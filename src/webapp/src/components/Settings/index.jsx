@@ -6,6 +6,7 @@ import { Box, Grid, Tab, Tabs } from '@mui/material';
 import SettingsAudio from './audio/index';
 import SettingsAutoHotspot from './autohotspot';
 import SettingsBackup from './backup';
+import SettingsButtons from './buttons';
 import SettingsGeneral from './general';
 import SettingsNetwork from './network';
 import SettingsRfid from './rfid';
@@ -21,7 +22,7 @@ export const GROUPS = [
   { id: 'playback', cards: [SettingsGeneral, SettingsAudio, SettingsTimers, SettingsSpotify] },
   { id: 'cards', cards: [SettingsRfid, SettingsSecondSwipe] },
   { id: 'network', cards: [SettingsNetwork, SettingsWifi, SettingsAutoHotspot, SettingsSamba] },
-  { id: 'system', cards: [SettingsBackup, SystemControls] },
+  { id: 'system', cards: [SettingsButtons, SettingsBackup, SystemControls] },
 ];
 
 const Settings = () => {

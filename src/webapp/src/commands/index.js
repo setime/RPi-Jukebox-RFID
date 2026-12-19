@@ -279,6 +279,20 @@ const commands = {
   },
 
   // Host
+  getButtonConfig: {
+    _package: 'gpio',
+    plugin: 'get_button_config',
+  },
+  setButtonConfig: {
+    _package: 'gpio',
+    plugin: 'set_button_config',
+    argKeys: ['buttons_config'],
+  },
+  getButtonStates: {
+    _package: 'gpio',
+    plugin: 'get_button_states',
+    argKeys: ['window'],
+  },
   getHotspotStatus: {
     _package: 'host',
     plugin: 'get_hotspot_status',

@@ -18,6 +18,7 @@ vi.mock('./autohotspot', () => ({ default: () => <div>hotspot</div> }));
 vi.mock('./samba', () => ({ default: () => <div>samba</div> }));
 vi.mock('./spotify', () => ({ default: () => <div>spotify</div> }));
 vi.mock('./backup', () => ({ default: () => <div>backup</div> }));
+vi.mock('./buttons', () => ({ default: () => <div>buttons</div> }));
 vi.mock('./systemcontrols', () => ({ default: () => <div>systemcontrols</div> }));
 
 import Settings from './index';

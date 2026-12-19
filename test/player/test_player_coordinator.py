@@ -377,3 +377,34 @@ def test_exit_closes_all_backends_in_reverse_registration_order():
     coordinator.register_backend('second', second)
 
     assert coordinator.exit() == [sentinel.second, sentinel.first]
+
+
+def test_failed_spotify_start_returns_to_previous_backend():
+    coordinator = PlayerCoordinator()
+    mpd_backend = backend_with(pause=Mock())
+    spotify_backend = backend_with(
+        play_album=Mock(side_effect=RuntimeError('Bad gateway.')),
+        stop=Mock(side_effect=RuntimeError('Bad gateway.')),
+    )
+    coordinator.register_backend('mpd', mpd_backend)
+    coordinator.register_backend('spotify', spotify_backend)
+
+    with pytest.raises(RuntimeError):
+        coordinator.play_album('a', 'b', 'spotify:playlist:x', 'spotify')
+
+    assert coordinator.get_active_backend() == 'mpd'
+    coordinator.pause()
+    mpd_backend.pause.assert_called_once_with(1)
+
+
+def test_switching_backend_survives_failing_stop_of_old_backend():
+    coordinator = PlayerCoordinator()
+    spotify_backend = backend_with(stop=Mock(side_effect=RuntimeError('Bad gateway.')))
+    mpd_backend = backend_with(play_folder=Mock())
+    coordinator.register_backend('mpd', mpd_backend)
+    coordinator.register_backend('spotify', spotify_backend)
+    coordinator.select_backend('spotify')
+
+    coordinator.select_backend('mpd')
+
+    assert coordinator.get_active_backend() == 'mpd'

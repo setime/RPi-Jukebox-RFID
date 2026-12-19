@@ -64,7 +64,12 @@ class PlayerCoordinator:
             return backend
         if self._active_backend_name is not None:
             active_backend = self._get_active_backend()
-            self._call_backend(active_backend, 'stop')
+            try:
+                self._call_backend(active_backend, 'stop')
+            except Exception as error:  # a failing old backend must not block the switch
+                logger.warning(
+                    f"Could not stop player backend '{self._active_backend_name}': {error}"
+                )
             self._set_backend_active(active_backend, False)
         self._active_backend_name = name
         self._set_backend_active(backend, True)
@@ -80,6 +85,25 @@ class PlayerCoordinator:
         return self._select_backend(
             self._content_backend_name(provider, content_uri)
         )
+
+    def _start_content(self, provider, content_uri, method: str, *args):
+        """Select the backend for the content and start playback.
+
+        If starting fails on a newly selected backend, fall back to the previous one
+        so pause/stop/play keep working on what was playing before.
+        """
+        previous = self._active_backend_name
+        backend = self._content_backend(provider, content_uri)
+        try:
+            return self._call_backend(backend, method, *args)
+        except Exception:
+            if previous is not None and previous != self._active_backend_name:
+                logger.warning(f"Playback failed, returning to player backend '{previous}'")
+                try:
+                    self._select_backend(previous)
+                except Exception as error:
+                    logger.warning(f"Could not return to '{previous}': {error}")
+            raise
 
     def _call_backend(self, backend: Any, method: str, *args, **kwargs):
         func = getattr(backend, method, None)
@@ -212,8 +236,7 @@ class PlayerCoordinator:
     @plugs.tag
     def play_single(self, song_url, provider=None):
         with self._lock:
-            backend = self._content_backend(provider, song_url)
-            return self._call_backend(backend, 'play_single', song_url)
+            return self._start_content(provider, song_url, 'play_single', song_url)
 
     @plugs.tag
     def resume(self):
@@ -274,9 +297,8 @@ class PlayerCoordinator:
             content_uri=None,
             provider=None):
         with self._lock:
-            backend = self._content_backend(provider, content_uri)
             args = (albumartist, album, content_uri) if content_uri else (albumartist, album)
-            return self._call_backend(backend, 'play_album', *args)
+            return self._start_content(provider, content_uri, 'play_album', *args)
 
     @plugs.tag
     def queue_load(self, folder):

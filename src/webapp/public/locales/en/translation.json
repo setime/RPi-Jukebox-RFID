@@ -138,11 +138,14 @@
       "albums": "Albums",
       "folders": "Folders",
       "playlists": "Playlists",
-      "tracks": "Tracks"
+      "tracks": "Tracks",
+      "podcasts": "Podcasts",
+      "streams": "Streams"
     },
     "sources": {
       "mpd": "Local",
-      "spotify": "Spotify"
+      "spotify": "Spotify",
+      "web": "Web"
     },
     "overview": {
       "group": "{{source}} {{view}}",
@@ -211,6 +214,18 @@
           "request_failed": "The library operation failed.",
           "storage_error": "The storage operation failed.",
           "unsupported_file_type": "This file type is not supported."
+        },
+        "add-stream": {
+          "button": "Podcast / stream",
+          "title": "Add podcast or livestream",
+          "podcast": "Podcast",
+          "livestream": "Livestream",
+          "name": "Name (becomes a folder)",
+          "urls": "URL(s)",
+          "podcast-hint": "One RSS feed URL, or one episode URL per line.",
+          "livestream-hint": "One stream URL per line.",
+          "suggestions": "Suggestions",
+          "confirm": "Add"
         }
       }
     },
@@ -246,6 +261,44 @@
       "empty-library": "Your library is empty!",
       "no-songs-in-album": "Strange, no songs in this album.",
       "assign-to-card": "Assign album to card"
+    },
+    "web": {
+      "manager": {
+        "actions-label": "Manage podcasts and streams",
+        "add": "Add",
+        "select": "Select",
+        "delete-selected": "Delete ({{count}})",
+        "delete": {
+          "title": "Remove {{count}} item(s) from the library?",
+          "description": "Saved episodes on the Phoniebox stay in the Local library."
+        },
+        "add-dialog": {
+          "title": "Add podcast or stream",
+          "suggestions": "Suggestions",
+          "url": "Feed or stream address",
+          "url-hint": "Podcast feed (RSS) or the address of a live stream (https://…).",
+          "kind": "Type",
+          "auto": "Detect",
+          "podcast": "Podcast",
+          "stream": "Stream",
+          "name": "Name (optional)",
+          "confirm": "Add"
+        }
+      },
+      "episodes": {
+        "search": "Search episodes",
+        "save": "Save for offline",
+        "saved": "Saved on the Phoniebox",
+        "save-latest": "Save latest {{count}}",
+        "save-all": "Save all ({{count}})",
+        "saving": "Saving “{{title}}” – {{queued}} more waiting",
+        "failed": "{{count}} episode(s) could not be saved: {{reason}}",
+        "select": "Select",
+        "done": "Done",
+        "select-all": "Select all ({{count}})",
+        "select-none": "Select none",
+        "save-selected": "Save selected ({{count}})"
+      }
     }
   },
   "navigation": {

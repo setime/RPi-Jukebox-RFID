@@ -4,6 +4,7 @@ import jukebox.plugs as plugs
 
 from .mpd_plugin import initialize_mpd_player
 from .spotify_plugin import configure_spotify
+from .web_plugin import configure_web
 
 
 player_ctrl = None
@@ -14,6 +15,7 @@ def initialize():
     global player_ctrl
     player_ctrl = initialize_mpd_player(__name__)
     configure_spotify(player_ctrl)
+    configure_web(player_ctrl, plugs.loaded_as(__name__))
 
 
 @plugs.atexit

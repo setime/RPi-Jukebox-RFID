@@ -18,17 +18,24 @@ import {
   getSpotifyLibrary,
   removeSpotifyLibraryItems,
 } from '../../../../utils/spotify-api';
+import { addWebSource, removeWebSources } from '../../../../utils/web-api';
 import { flatByAlbum } from '../../../../utils/utils';
 
 import AlbumList from "./album-list";
 import AddSpotifyItemDialog from '../spotify/add-item-dialog';
 import DeleteSpotifyItemsDialog from '../spotify/delete-items-dialog';
 import SpotifyLibraryActions from '../spotify/library-actions';
+import AddWebSourceDialog from '../web/add-source-dialog';
 
 const SPOTIFY_VIEWS = {
   album: 'albums',
   playlist: 'playlists',
   track: 'tracks',
+};
+
+const WEB_VIEWS = {
+  podcast: 'podcasts',
+  stream: 'streams',
 };
 
 const Albums = ({
@@ -129,6 +136,18 @@ const Albums = ({
     }
   };
 
+  const addWebItem = async (source) => {
+    const item = await addWebSource(source);
+    setAddDialogOpen(false);
+    const targetView = WEB_VIEWS[item.content_type] || 'podcasts';
+    if (targetView === view) {
+      reload();
+    }
+    else {
+      navigate(`/library/${provider}/${targetView}${urlSearch}`);
+    }
+  };
+
   const cancelSelection = () => {
     setIsManagementSelecting(false);
     setSelectedUris(new Set());
@@ -152,17 +171,19 @@ const Albums = ({
   );
 
   const removeItems = async (items) => {
-    await removeSpotifyLibraryItems(items.map(({ content_uri }) => content_uri));
+    const uris = items.map(({ content_uri }) => content_uri);
+    if (provider === 'web') await removeWebSources(uris);
+    else await removeSpotifyLibraryItems(uris);
     setDeleteItems([]);
     cancelSelection();
     reload();
   };
 
   const filteredAlbums = albums.filter(search);
-  const showManagement = (
-    provider === 'spotify' &&
-    library?.mode === 'curated' &&
-    !isSelecting
+  const isWeb = provider === 'web';
+  const keyPrefix = isWeb ? 'library.web.manager' : 'library.spotify.manager';
+  const showManagement = !isSelecting && (
+    isWeb || (provider === 'spotify' && library?.mode === 'curated')
   );
 
   return (
@@ -170,6 +191,7 @@ const Albums = ({
       {showManagement &&
         <SpotifyLibraryActions
           isSelecting={isManagementSelecting}
+          keyPrefix={keyPrefix}
           onAdd={() => setAddDialogOpen(true)}
           onCancelSelection={cancelSelection}
           onDeleteSelected={() => setDeleteItems(selectedItems)}
@@ -195,13 +217,21 @@ const Albums = ({
       {catalogError &&
         <Typography>{t('library.loading-error')}</Typography>
       }
-      <AddSpotifyItemDialog
-        onAdd={addItem}
-        onClose={() => setAddDialogOpen(false)}
-        open={addDialogOpen}
-      />
+      {isWeb
+        ? <AddWebSourceDialog
+            onAdd={addWebItem}
+            onClose={() => setAddDialogOpen(false)}
+            open={addDialogOpen}
+          />
+        : <AddSpotifyItemDialog
+            onAdd={addItem}
+            onClose={() => setAddDialogOpen(false)}
+            open={addDialogOpen}
+          />
+      }
       <DeleteSpotifyItemsDialog
         items={deleteItems}
+        keyPrefix={keyPrefix}
         onClose={() => setDeleteItems([])}
         onDelete={removeItems}
         open={deleteItems.length > 0}

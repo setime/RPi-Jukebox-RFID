@@ -59,7 +59,11 @@ logger = logging.getLogger('jb.plgen')
 
 # From .xml podcasts, need to parse out these strings:
 # '<enclosure url="https://podcast-mp3.dradio.de/podcast/2020/07/19/balzen_flirten_liebhaben_wie_tiere_fuer_nachwuchs_drk_20200719_0730_0126ac2f.mp3" length="19204101" type="audio/mpeg"/>'  # noqa: E501
-enclosure_re = re.compile(r'.*enclosure.*url="([^"]*)"')
+# Works for feeds delivered on a single line as well and for single quoted attributes
+enclosure_re = re.compile(r'<enclosure\b[^>]*?\burl\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE | re.DOTALL)
+
+#: Seconds to wait for a podcast feed before giving up
+PODCAST_TIMEOUT = 15
 
 TYPE_FILE = 0
 TYPE_DIR = 1
@@ -68,6 +72,10 @@ TYPE_PODCAST = 3
 
 #: Types if file entires in parsed directory
 TYPE_DECODE = ['file', 'directory', 'stream', 'podcast']
+
+
+class PlaylistSourceError(RuntimeError):
+    """A web source (podcast feed) of a folder could not be loaded, e.g. because the Pi is offline"""
 
 
 class PlaylistEntry:
@@ -91,22 +99,26 @@ class PlaylistEntry:
 
 def decode_podcast_core(url, playlist):
     # Example url:
-    # url = 'http://www.kakadu.de/podcast-kakadu.2730.de.podcast.xml'
-    # url = 'https://www1.wdr.de/mediathek/audio/hoerspiel-speicher/wdr_hoerspielspeicher150.podcast'
+    # url = 'https://www.kakadu.de/kakadu-104.xml'
+    # url = 'https://www.ohrenbaer.de/podcast/podcast.xml/feed=podcast.xml'
     # url = 'https://feeds.simplecast.com/BqbsxVfO'
 
     try:
-        r = requests.get(url)
-    except Exception as e:
+        r = requests.get(url, timeout=PODCAST_TIMEOUT)
+    except requests.RequestException as e:
         logger.error(f"Get URL: {e.__class__.__name__}: {e}")
-        return
+        raise PlaylistSourceError(
+            f"Could not load podcast '{url}'. Is the Phoniebox connected to the internet?"
+        ) from e
     if r.status_code != 200:
         logger.error(f"Got error code {r.status_code} fetching from '{url}'")
-    er = enclosure_re.findall(r.content.decode(r.encoding) or 'utf-8')
-    if len(er) == 0:
+        raise PlaylistSourceError(f"Podcast '{url}' answered with HTTP status {r.status_code}.")
+    text = r.content.decode(r.encoding or 'utf-8', errors='replace')
+    episodes = list(dict.fromkeys(enclosure_re.findall(text)))
+    if len(episodes) == 0:
         logger.error(f"Zero file entries in parsed content from '{url}'")
-    for exp in er:
-        # print(f"{exp}")
+        raise PlaylistSourceError(f"Podcast '{url}' contains no episodes. Is it a podcast feed (RSS) address?")
+    for exp in episodes:
         playlist.append(PlaylistEntry(TYPE_PODCAST, exp, exp))
 
 

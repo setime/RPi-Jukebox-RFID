@@ -408,6 +408,38 @@ const commands = {
     argKeys: ['option'],
   },
 
+  // Web source (podcasts and streams)
+  webSuggestions: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'list_suggestions',
+  },
+  webAddSource: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'add_source',
+  },
+  webRemoveSources: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'remove_sources',
+  },
+  webDownload: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'download',
+  },
+  webGetDownloads: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'get_downloads',
+  },
+  webCancelDownloads: {
+    _package: 'player',
+    plugin: 'web',
+    method: 'cancel_downloads',
+  },
+
   // Misc
   getAppSettings: {
     _package: 'misc',

@@ -17,6 +17,7 @@ const actionButtonSx = {
 
 const SpotifyLibraryActions = ({
   isSelecting,
+  keyPrefix = 'library.spotify.manager',
   onAdd,
   onCancelSelection,
   onDeleteSelected,
@@ -27,7 +28,7 @@ const SpotifyLibraryActions = ({
 
   return (
     <Box
-      aria-label={t('library.spotify.manager.actions-label')}
+      aria-label={t(`${keyPrefix}.actions-label`)}
       role="toolbar"
       sx={{
         display: 'flex',
@@ -51,7 +52,7 @@ const SpotifyLibraryActions = ({
               sx={actionButtonSx}
               variant="contained"
             >
-              {t('library.spotify.manager.delete-selected', {
+              {t(`${keyPrefix}.delete-selected`, {
                 count: selectedCount,
               })}
             </Button>
@@ -71,7 +72,7 @@ const SpotifyLibraryActions = ({
               sx={actionButtonSx}
               variant="contained"
             >
-              {t('library.spotify.manager.add')}
+              {t(`${keyPrefix}.add`)}
             </Button>
             <Button
               onClick={onStartSelection}
@@ -79,7 +80,7 @@ const SpotifyLibraryActions = ({
               sx={actionButtonSx}
               variant="outlined"
             >
-              {t('library.spotify.manager.select')}
+              {t(`${keyPrefix}.select`)}
             </Button>
           </>
       }

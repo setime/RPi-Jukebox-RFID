@@ -16,6 +16,7 @@ import {
 
 const DeleteSpotifyItemsDialog = ({
   items,
+  keyPrefix = 'library.spotify.manager',
   onClose,
   onDelete,
   open,
@@ -52,7 +53,7 @@ const DeleteSpotifyItemsDialog = ({
   return (
     <Dialog fullWidth maxWidth="sm" onClose={close} open={open}>
       <DialogTitle>
-        {t('library.spotify.manager.delete.title', { count: items.length })}
+        {t(`${keyPrefix}.delete.title`, { count: items.length })}
       </DialogTitle>
       <DialogContent>
         {error &&
@@ -61,7 +62,7 @@ const DeleteSpotifyItemsDialog = ({
           </Alert>
         }
         <DialogContentText>
-          {t('library.spotify.manager.delete.description')}
+          {t(`${keyPrefix}.delete.description`)}
         </DialogContentText>
         <List dense sx={{ maxHeight: 240, overflowY: 'auto' }}>
           {items.map((item) => (

@@ -138,11 +138,14 @@
       "albums": "Alben",
       "folders": "Ordner",
       "playlists": "Playlists",
-      "tracks": "Titel"
+      "tracks": "Titel",
+      "podcasts": "Podcasts",
+      "streams": "Streams"
     },
     "sources": {
       "mpd": "Lokal",
-      "spotify": "Spotify"
+      "spotify": "Spotify",
+      "web": "Web"
     },
     "overview": {
       "group": "{{source}}: {{view}}",
@@ -211,6 +214,18 @@
           "request_failed": "Der Bibliotheksvorgang ist fehlgeschlagen.",
           "storage_error": "Der Speichervorgang ist fehlgeschlagen.",
           "unsupported_file_type": "Dieser Dateityp wird nicht unterstützt."
+        },
+        "add-stream": {
+          "button": "Podcast / Stream",
+          "title": "Podcast oder Livestream hinzufügen",
+          "podcast": "Podcast",
+          "livestream": "Livestream",
+          "name": "Name (wird zum Ordner)",
+          "urls": "URL(s)",
+          "podcast-hint": "Eine RSS-Feed-URL oder eine Episoden-URL pro Zeile.",
+          "livestream-hint": "Eine Stream-URL pro Zeile.",
+          "suggestions": "Vorschläge",
+          "confirm": "Hinzufügen"
         }
       }
     },
@@ -246,6 +261,44 @@
       "empty-library": "Deine Bibliothek ist noch leer!",
       "no-songs-in-album": "Komisch, in diesem Album gibt es keine Songs.",
       "assign-to-card": "Dieses Album registrieren"
+    },
+    "web": {
+      "manager": {
+        "actions-label": "Podcasts und Streams verwalten",
+        "add": "Hinzufügen",
+        "select": "Auswählen",
+        "delete-selected": "Löschen ({{count}})",
+        "delete": {
+          "title": "{{count}} Eintrag/Einträge aus der Bibliothek entfernen?",
+          "description": "Gespeicherte Folgen auf der Phoniebox bleiben in der lokalen Bibliothek."
+        },
+        "add-dialog": {
+          "title": "Podcast oder Stream hinzufügen",
+          "suggestions": "Vorschläge",
+          "url": "Feed- oder Stream-Adresse",
+          "url-hint": "Podcast-Feed (RSS) oder Adresse eines Livestreams (https://…).",
+          "kind": "Art",
+          "auto": "Erkennen",
+          "podcast": "Podcast",
+          "stream": "Stream",
+          "name": "Name (optional)",
+          "confirm": "Hinzufügen"
+        }
+      },
+      "episodes": {
+        "search": "Folgen durchsuchen",
+        "save": "Offline speichern",
+        "saved": "Auf der Phoniebox gespeichert",
+        "save-latest": "Neueste {{count}} speichern",
+        "save-all": "Alle speichern ({{count}})",
+        "saving": "Speichere „{{title}}“ – {{queued}} weitere warten",
+        "failed": "{{count}} Folge(n) konnten nicht gespeichert werden: {{reason}}",
+        "select": "Auswählen",
+        "done": "Fertig",
+        "select-all": "Alle auswählen ({{count}})",
+        "select-none": "Keine auswählen",
+        "save-selected": "Ausgewählte speichern ({{count}})"
+      }
     }
   },
   "navigation": {

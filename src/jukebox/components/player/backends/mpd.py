@@ -536,6 +536,15 @@ class PlayerMPD:
             self.mpd_client.play()
 
     @plugs.tag
+    def play_uris(self, uris):
+        """Playback a list of URLs (streams, podcast episodes) or library files. The playlist is cleared first."""
+        with self.mpd_lock:
+            self.mpd_client.clear()
+            for uri in uris:
+                self.mpd_client.addid(uri)
+            self.mpd_client.play()
+
+    @plugs.tag
     def resume(self):
         with self.mpd_lock:
             songpos = self.current_folder_status["CURRENTSONGPOS"]
@@ -605,10 +614,12 @@ class PlayerMPD:
         # TODO: This changes the current state -> Need to save last state
         with self.mpd_lock:
             logger.info(f"Play folder: '{folder}'")
-            self.mpd_client.clear()
 
+            # Collect first: if a web source (podcast) cannot be loaded, e.g. because the Pi is offline,
+            # whatever is playing now must not be interrupted
             plc = playlistgenerator.PlaylistCollector(components.player.get_music_library_path())
             plc.parse(folder, recursive)
+            self.mpd_client.clear()
             uri = '--unset--'
             try:
                 for uri in plc:

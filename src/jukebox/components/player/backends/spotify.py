@@ -13,6 +13,7 @@ from ..spotify import SpotifyCatalog, SpotifyError, _first_image
 
 logger = logging.getLogger('jb.player.spotify')
 TRANSFER_RETRY_DELAY = 0.5
+SESSION_RETRY_DELAY = 2.0
 # librespot can fall off Spotify's device list after a network change or a
 # dealer reconnect while its service keeps running. Restarting it registers the
 # device again without anyone having to select it from a phone first.
@@ -239,11 +240,25 @@ class SpotifyPlayer:
         return [self.catalog.get_song(song_url)]
 
     def exit(self):
+        # Leave no "playing" session behind on Spotify's side: a device that
+        # disappears mid-playback can leave Spotify rejecting all commands.
+        try:
+            self.stop()
+        except Exception as error:
+            logger.warning('Could not pause Spotify on exit: %s', error)
         self._status_timer.close()
         return self._status_timer.timer_thread
 
     def _start_playback(self, body=None):
         device_id, transferred = self._ensure_device()
+        try:
+            self._put_play(device_id, body, transferred)
+        except SpotifyError as error:
+            if error.status is None or error.status < 500:
+                raise
+            self._recover_stuck_session(body, error)
+
+    def _put_play(self, device_id, body, transferred):
         try:
             self.api.put(
                 '/me/player/play',
@@ -268,6 +283,37 @@ class SpotifyPlayer:
                 params={'device_id': device_id},
                 json_body=body,
             )
+
+    def _recover_stuck_session(self, body, original):
+        """Spotify answers every player command with 5xx while it still holds a
+        stale session for this device (for example after librespot or the
+        daemon was restarted during playback). Re-registering the device clears
+        it, so restart librespot, activate the device again and retry once."""
+        logger.warning(
+            "Spotify rejected playback (%s); re-registering device '%s'",
+            original, self.device_name,
+        )
+        hint = (
+            f"Spotify rejected the command ({original}). Open a Spotify app, "
+            f"select '{self.device_name}' and press pause once to reset it."
+        )
+        device = self._recover_device()
+        if device is None:
+            raise SpotifyError(
+                hint, status=original.status, code='spotify_session_stuck',
+            ) from original
+        self._device_id = device['id']
+        try:
+            self.api.put(
+                '/me/player',
+                json_body={'device_ids': [self._device_id], 'play': False},
+            )
+            time.sleep(SESSION_RETRY_DELAY)
+            self._put_play(self._device_id, body, True)
+        except SpotifyError as error:
+            raise SpotifyError(
+                hint, status=error.status, code='spotify_session_stuck',
+            ) from error
 
     def _find_device(self):
         devices = self.api.get('/me/player/devices').get('devices', [])

@@ -159,3 +159,76 @@ def test_restart_librespot_reports_failure_instead_of_raising(monkeypatch, outco
     monkeypatch.setattr(spotify_backend.subprocess, 'run', fake_run)
 
     assert spotify_backend.restart_librespot() is False
+
+
+class StuckApi(DeviceApi):
+    """Spotify answers play with 502 until the device was re-registered"""
+
+    def __init__(self, clock, fixed_after_restart=True):
+        super().__init__(appears_after=0)
+        self.clock = clock
+        self.fixed_after_restart = fixed_after_restart
+
+    def put(self, path, params=None, json_body=None):
+        super().put(path, params, json_body)
+        if path == '/me/player/play' and not (
+                self.fixed_after_restart and self.clock['restarts'] > 0):
+            raise SpotifyError('Bad gateway.', status=502)
+
+
+def test_stuck_spotify_session_is_cleared_by_reregistering_the_device(monkeypatch, clock):
+    api = StuckApi(clock)
+    player = make_player(monkeypatch, api)
+
+    player._start_playback({'context_uri': 'spotify:playlist:x'})
+
+    assert clock['restarts'] == 1
+    plays = [c for c in api.calls if c[1] == '/me/player/play']
+    assert len(plays) == 2
+    assert ('PUT', '/me/player', None,
+            {'device_ids': ['device-id'], 'play': False}) in api.calls
+
+
+def test_still_failing_session_gives_an_actionable_error(monkeypatch, clock):
+    api = StuckApi(clock, fixed_after_restart=False)
+    player = make_player(monkeypatch, api)
+
+    with pytest.raises(SpotifyError) as error:
+        player._start_playback()
+
+    assert error.value.code == 'spotify_session_stuck'
+    assert 'press pause once' in str(error.value)
+
+
+def test_client_errors_are_not_retried_by_restarting(monkeypatch, clock):
+    class Api(DeviceApi):
+        def put(self, path, params=None, json_body=None):
+            if path == '/me/player/play':
+                raise SpotifyError('Forbidden', status=403)
+
+    player = make_player(monkeypatch, Api(appears_after=0))
+
+    with pytest.raises(SpotifyError):
+        player._start_playback()
+    assert clock['restarts'] == 0
+
+
+def test_exit_pauses_spotify_so_no_session_is_left_behind(monkeypatch, clock):
+    api = DeviceApi(appears_after=0)
+    player = make_player(monkeypatch, api)
+    player._device_id = 'device-id'
+
+    player.exit()
+
+    assert ('PUT', '/me/player/pause', {'device_id': 'device-id'}, None) in api.calls
+
+
+def test_exit_survives_a_failing_pause(monkeypatch, clock):
+    class Api(DeviceApi):
+        def put(self, path, params=None, json_body=None):
+            raise SpotifyError('Bad gateway.', status=502)
+
+    player = make_player(monkeypatch, Api(appears_after=0))
+    player._device_id = 'device-id'
+
+    player.exit()

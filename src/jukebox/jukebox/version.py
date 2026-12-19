@@ -1,8 +1,8 @@
 
 VERSION_MAJOR = 3
-VERSION_MINOR = 7
+VERSION_MINOR = 8
 VERSION_PATCH = 0
-VERSION_EXTRA = "alpha.2"
+VERSION_EXTRA = ""
 
 # build a version string in compliance with the SemVer specification
 # https://semver.org/#semantic-versioning-specification-semver
